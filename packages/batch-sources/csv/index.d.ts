@@ -12,3 +12,72 @@ export declare const __napiBindingTarget: 'native' | 'wasm32-wasi' | 'wasm32-was
 export declare function batchCsvVersion(): string
 
 export declare function helloBatchCsv(): string
+
+export interface NativeCsvAnomaly {
+  code: string
+  severity: string
+  columnIndex?: string
+  message: string
+}
+
+export interface NativeCsvChunk {
+  chunkNumber: string
+  records: Array<NativeCsvRecord>
+  payloadBytes: string
+  recordCount: string
+  validCount: string
+  invalidCount: string
+}
+
+export interface NativeCsvHeaders {
+  names: Array<string>
+  originalNames: Array<string>
+  count: string
+  wasNormalized: boolean
+  normalizedCount: string
+}
+
+export interface NativeCsvPosition {
+  recordNumber: string
+  lineStart: string
+  lineEnd: string
+  byteOffset: string
+}
+
+export interface NativeCsvReaderOptions {
+  delimiter?: string
+  quote?: string
+  escape?: string
+  doubleQuote?: boolean
+  hasHeaders?: boolean
+  encoding?: string
+  trim?: string
+  errorPolicy?: string
+  chunkSize?: number
+  maxColumns?: number
+  maxFieldBytes?: number
+  maxRecordBytes?: number
+  maxChunkBytes?: number
+}
+
+export interface NativeCsvRecord {
+  position: NativeCsvPosition
+  values: Array<string>
+  anomalies: Array<NativeCsvAnomaly>
+  valid: boolean
+  hasAnomalies: boolean
+}
+
+export interface NativeCsvSessionStatistics {
+  recordsRead: string
+  recordsDelivered: string
+  undeliveredRecords: string
+  validRecords: string
+  invalidRecords: string
+  recordsWithWarnings: string
+  warningCount: string
+  errorCount: string
+  fatalCount: string
+  chunksDelivered: string
+  payloadBytesDelivered: string
+}

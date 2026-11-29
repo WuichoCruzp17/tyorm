@@ -21,6 +21,8 @@ pub mod streaming;
 
 pub use streaming::*;
 
+pub mod bindings;
+
 #[napi]
 pub fn hello_batch_csv() -> String {
     String::from("TyORM Batch CSV Engine")
