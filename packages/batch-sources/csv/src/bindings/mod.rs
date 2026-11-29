@@ -27,3 +27,9 @@ pub use errors::{
     CSV_ERROR_PREFIX, CSV_ERROR_PROTOCOL_VERSION, NativeCsvError, NativeCsvErrorCode,
     NativeCsvErrorDetails, NativeCsvErrorPosition, to_napi_error,
 };
+
+pub mod session_control;
+
+pub use session_control::{
+    NativeControlState, NativeSessionCloseGuard, NativeSessionControl, NativeSessionOperationGuard,
+};
