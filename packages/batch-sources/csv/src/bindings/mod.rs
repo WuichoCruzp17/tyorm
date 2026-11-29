@@ -16,3 +16,10 @@ pub use record::NativeCsvRecord;
 pub use statistics::NativeCsvSessionStatistics;
 
 pub use state::{encoding_name, session_state_name};
+
+pub mod errors;
+
+pub use errors::{
+    CSV_ERROR_PREFIX, CSV_ERROR_PROTOCOL_VERSION, NativeCsvError, NativeCsvErrorCode,
+    NativeCsvErrorDetails, NativeCsvErrorPosition, to_napi_error,
+};
