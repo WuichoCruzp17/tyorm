@@ -835,5 +835,6 @@ function __napiStampBindingTarget(exportsObject, target) {
 // linked import resolves to `undefined`.
 module.exports.__napiBindingTarget = __napiStampBindingTarget(nativeBinding, __napiLoadedBindingTarget)
 module.exports = nativeBinding
+module.exports.NativeCsvSession = nativeBinding.NativeCsvSession
 module.exports.batchCsvVersion = nativeBinding.batchCsvVersion
 module.exports.helloBatchCsv = nativeBinding.helloBatchCsv

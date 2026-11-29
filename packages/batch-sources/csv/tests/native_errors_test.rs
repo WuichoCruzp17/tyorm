@@ -35,6 +35,7 @@ fn should_preserve_all_public_error_codes() {
         (NativeCsvErrorCode::CsvSessionClosed, "CSV_SESSION_CLOSED"),
         (NativeCsvErrorCode::CsvCancelled, "CSV_CANCELLED"),
         (NativeCsvErrorCode::CsvInternalError, "CSV_INTERNAL_ERROR"),
+        (NativeCsvErrorCode::CsvSessionBusy, "CSV_SESSION_BUSY"),
     ];
 
     for (code, expected) in cases {
@@ -331,7 +332,7 @@ fn should_convert_session_closed_error() {
 
     assert!(native.position.is_none());
 
-    assert_eq!(native.details, NativeCsvErrorDetails::default(),);
+    assert_eq!(native.details.as_ref(), &NativeCsvErrorDetails::default(),);
 }
 
 #[test]
@@ -342,7 +343,7 @@ fn should_convert_cancelled_error() {
 
     assert!(native.position.is_none());
 
-    assert_eq!(native.details, NativeCsvErrorDetails::default(),);
+    assert_eq!(native.details.as_ref(), &NativeCsvErrorDetails::default(),);
 }
 
 #[test]
@@ -568,4 +569,110 @@ fn should_preserve_record_position_in_napi_error() {
 
     assert_eq!(position.record_number, "1500");
     assert_eq!(position.byte_offset, "35891");
+}
+
+// ============================================================
+// Native session errors
+// ============================================================
+
+#[test]
+fn should_create_session_busy_error() {
+    let error = NativeCsvError::session_busy();
+
+    assert_eq!(error.code, NativeCsvErrorCode::CsvSessionBusy,);
+
+    assert_eq!(error.version, CSV_ERROR_PROTOCOL_VERSION,);
+
+    assert!(error.position.is_none());
+
+    assert!(!error.message.is_empty());
+}
+
+#[test]
+fn should_preserve_session_busy_in_transport() {
+    let original = NativeCsvError::session_busy();
+
+    let message = original.to_transport_message().unwrap();
+
+    assert!(message.starts_with(CSV_ERROR_PREFIX));
+
+    let restored = NativeCsvError::from_transport_message(&message).unwrap();
+
+    assert_eq!(original, restored);
+
+    assert_eq!(restored.code.as_str(), "CSV_SESSION_BUSY",);
+}
+
+#[test]
+fn should_create_native_internal_error() {
+    let error = NativeCsvError::internal("Unexpected native failure");
+
+    assert_eq!(error.code, NativeCsvErrorCode::CsvInternalError,);
+
+    assert_eq!(
+        error.details.reason.as_deref(),
+        Some("Unexpected native failure"),
+    );
+
+    assert!(error.position.is_none());
+}
+
+// ============================================================
+// Native error memory representation
+// ============================================================
+
+#[test]
+fn should_keep_native_error_size_below_limit() {
+    let size = std::mem::size_of::<NativeCsvError>();
+
+    assert!(size <= 64, "NativeCsvError is too large: {size} bytes");
+}
+
+#[test]
+fn should_preserve_boxed_error_details() {
+    let error = NativeCsvError::internal("Simulated internal failure");
+
+    assert_eq!(
+        error.details.reason.as_deref(),
+        Some("Simulated internal failure"),
+    );
+
+    let message = error.to_transport_message().unwrap();
+
+    let restored = NativeCsvError::from_transport_message(&message).unwrap();
+
+    assert_eq!(error, restored);
+
+    assert_eq!(
+        restored.details.reason.as_deref(),
+        Some("Simulated internal failure"),
+    );
+}
+
+#[test]
+fn should_preserve_boxed_error_position() {
+    use tyorm_batch_csv::{CsvError, CsvPosition};
+
+    let error = NativeCsvError::from(CsvError::RecordRejected {
+        position: CsvPosition {
+            record_number: 2,
+            line_start: 3,
+            line_end: 3,
+            byte_offset: 16,
+        },
+        reason: "Invalid column count".to_owned(),
+    });
+
+    let message = error.to_transport_message().unwrap();
+
+    let restored = NativeCsvError::from_transport_message(&message).unwrap();
+
+    assert_eq!(error, restored);
+
+    let position = restored.position.unwrap();
+
+    assert_eq!(position.record_number, "2");
+    assert_eq!(position.line_start, "3");
+    assert_eq!(position.line_end, "3");
+    assert_eq!(position.byte_offset, "16");
 }

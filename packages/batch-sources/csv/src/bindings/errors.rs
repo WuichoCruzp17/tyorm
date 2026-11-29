@@ -28,6 +28,7 @@ pub enum NativeCsvErrorCode {
     CsvSessionClosed,
     CsvCancelled,
     CsvInternalError,
+    CsvSessionBusy,
 }
 
 impl NativeCsvErrorCode {
@@ -45,6 +46,7 @@ impl NativeCsvErrorCode {
             Self::CsvSessionClosed => "CSV_SESSION_CLOSED",
             Self::CsvCancelled => "CSV_CANCELLED",
             Self::CsvInternalError => "CSV_INTERNAL_ERROR",
+            Self::CsvSessionBusy => "CSV_SESSION_BUSY",
         }
     }
 }
@@ -134,9 +136,9 @@ pub struct NativeCsvError {
     pub message: String,
 
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub position: Option<NativeCsvErrorPosition>,
+    pub position: Option<Box<NativeCsvErrorPosition>>,
 
-    pub details: NativeCsvErrorDetails,
+    pub details: Box<NativeCsvErrorDetails>,
 }
 
 impl NativeCsvError {
@@ -146,8 +148,14 @@ impl NativeCsvError {
             code,
             message,
             position: None,
-            details: NativeCsvErrorDetails::default(),
+            details: Box::default(),
         }
+    }
+
+    pub fn internal(reason: impl Into<String>) -> Self {
+        Self::from(CsvError::Internal {
+            reason: reason.into(),
+        })
     }
 
     // --------------------------------------------------------
@@ -170,6 +178,13 @@ impl NativeCsvError {
         }
 
         Some(error)
+    }
+
+    pub fn session_busy() -> Self {
+        Self::new(
+            NativeCsvErrorCode::CsvSessionBusy,
+            "CSV session already has an operation in progress".to_owned(),
+        )
     }
 
     // --------------------------------------------------------
@@ -289,7 +304,7 @@ impl From<&CsvError> for NativeCsvError {
             CsvError::RecordRejected { position, reason } => {
                 let mut native = Self::new(NativeCsvErrorCode::CsvRecordRejected, message);
 
-                native.position = Some((*position).into());
+                native.position = Some(Box::new((*position).into()));
 
                 native.details.reason = Some(reason.clone());
 

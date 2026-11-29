@@ -9,6 +9,15 @@
  */
 export declare const __napiBindingTarget: 'native' | 'wasm32-wasi' | 'wasm32-wasip1'
 
+export declare class NativeCsvSession {
+  static open(path: string, options?: NativeCsvReaderOptions | undefined | null): Promise<NativeCsvSession>
+  nextChunk(): Promise<NativeCsvChunk | null | undefined>
+  headers(): Promise<NativeCsvHeaders | null | undefined>
+  statistics(): Promise<NativeCsvSessionStatistics>
+  state(): Promise<string>
+  close(): Promise<void>
+}
+
 export declare function batchCsvVersion(): string
 
 export declare function helloBatchCsv(): string
