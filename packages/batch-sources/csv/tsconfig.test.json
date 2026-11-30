@@ -17,7 +17,9 @@
         "tests/native-csv-dto-adapter.test.ts",
         "tests/csv-source.test.ts",
         "tests/csv-async-iterator.test.ts",
-        "tests/csv-source-iteration.test.ts"
+        "tests/csv-source-iteration.test.ts",
+        "tests/csv-abort-controller.test.ts",
+        "tests/csv-source-abort.test.ts"
     ],
     "exclude": [
         "node_modules",

@@ -14,6 +14,8 @@ import {
 import {
     CsvOptionValidationError,
     CsvSessionBusyError,
+    CsvSessionClosedError,
+    CsvCancelledError,
 } from '../errors/index.js';
 
 import {
@@ -30,21 +32,35 @@ import {
     CsvAsyncIterator,
 } from '../iteration/index.js';
 
+import {
+    CsvAbortController,
+} from '../cancellation/index.js';
+
 /**
  * Public TypeScript facade for the native
  * Rust CSV streaming engine.
  *
- * Supports both manual chunk reading and
- * pull-based asynchronous iteration.
+ * Supports:
  *
- * Each CsvSource owns a single native session
- * and allows only one active iteration owner.
+ * - Manual chunk reading.
+ * - Exclusive asynchronous iteration.
+ * - Pull-based backpressure.
+ * - Cooperative cancellation.
+ * - Standard AbortSignal integration.
  */
 export class CsvSource implements AsyncIterable<CsvChunk> {
 
     private readonly session: NativeCsvSession;
 
     private iterationOwner: symbol | undefined;
+
+    private abortController: CsvAbortController | undefined;
+
+    private cancellationPromise: Promise<void> | undefined;
+
+    private closePromise: Promise<void> | undefined;
+
+    private closeRequested = false;
 
     private constructor(
         session: NativeCsvSession,
@@ -67,14 +83,11 @@ export class CsvSource implements AsyncIterable<CsvChunk> {
         const resolved =
             CsvOptionsValidator.resolve(options);
 
-        // AbortSignal support belongs to phase 10.5.6.
-        if (options.signal !== undefined) {
+        const signal = options.signal;
 
-            throw new CsvOptionValidationError(
-                'signal',
-                'AbortSignal is not supported yet',
-            );
-        }
+        CsvAbortController.validate(signal);
+
+        CsvAbortController.throwIfAborted(signal);
 
         const nativeOptions: NativeCsvReaderOptions =
             resolved;
@@ -86,21 +99,48 @@ export class CsvSource implements AsyncIterable<CsvChunk> {
             ),
         );
 
-        return new CsvSource(session);
+        const source = new CsvSource(session);
+
+        try {
+
+            source.attachAbortSignal(signal);
+
+            // The signal may have been aborted while
+            // the native session was opening.
+            if (source.abortController?.isAborted()) {
+
+                await source.abortController
+                    .waitForCancellation();
+
+                source.abortController
+                    .throwIfCancellationRequested();
+            }
+
+            return source;
+
+        } catch (error) {
+
+            try {
+
+                await source.close();
+
+            } catch (closeError) {
+
+                throw new AggregateError(
+                    [error, closeError],
+                    'CSV source initialization and cleanup failed',
+                    { cause: error },
+                );
+            }
+
+            throw error;
+        }
     }
 
     // ========================================================
     // Async iterable protocol
     // ========================================================
 
-    /**
-     * Creates an exclusive asynchronous iterator.
-     *
-     * The iterator consumes the current source cursor.
-     * It does not rewind or reopen the CSV file.
-     *
-     * The source remains open when iteration finishes.
-     */
     public [Symbol.asyncIterator]():
         AsyncIterableIterator<CsvChunk, void, unknown> {
 
@@ -130,12 +170,6 @@ export class CsvSource implements AsyncIterable<CsvChunk> {
     // Data operations
     // ========================================================
 
-    /**
-     * Reads a chunk manually.
-     *
-     * Manual reads are rejected while an
-     * asynchronous iterator owns the source.
-     */
     public async nextChunk(): Promise<CsvChunk | null> {
 
         return this.readChunk();
@@ -176,26 +210,56 @@ export class CsvSource implements AsyncIterable<CsvChunk> {
     // Control operations
     // ========================================================
 
-    public async cancel(): Promise<void> {
+    /**
+     * Requests cooperative cancellation.
+     *
+     * Concurrent callers share the same native
+     * cancellation operation.
+     */
+    public cancel(): Promise<void> {
 
-        await CsvSource.invokeNative(
+        if (this.closeRequested) {
+
+            return this.closePromise
+                ?? Promise.resolve();
+        }
+
+        if (this.cancellationPromise !== undefined) {
+
+            return this.cancellationPromise;
+        }
+
+        this.cancellationPromise = CsvSource.invokeNative(
             () => this.session.cancel(),
         );
-    }
 
-    public async close(): Promise<void> {
-
-        await CsvSource.invokeNative(
-            () => this.session.close(),
-        );
+        return this.cancellationPromise;
     }
 
     /**
-     * Reports native operation activity.
+     * Closes the native session and removes
+     * the AbortSignal listener.
      *
-     * An iterator can own the source while
-     * the native session is idle.
+     * Concurrent callers share the same close operation.
      */
+    public close(): Promise<void> {
+
+        if (this.closePromise !== undefined) {
+
+            return this.closePromise;
+        }
+
+        this.closeRequested = true;
+
+        this.abortController?.dispose();
+
+        this.closePromise = CsvSource.invokeNative(
+            () => this.session.close(),
+        );
+
+        return this.closePromise;
+    }
+
     public isBusy(): boolean {
 
         try {
@@ -206,6 +270,45 @@ export class CsvSource implements AsyncIterable<CsvChunk> {
 
             throw NativeCsvErrorDecoder.decode(error);
         }
+    }
+
+    // ========================================================
+    // AbortSignal integration
+    // ========================================================
+
+    private attachAbortSignal(
+        signal?: AbortSignal,
+    ): void {
+
+        if (signal === undefined) {
+            return;
+        }
+
+        this.abortController = new CsvAbortController(
+            signal,
+            () => this.cancel(),
+        );
+
+        this.abortController.attach();
+    }
+
+    /**
+     * Prevents new reads after signal cancellation.
+     *
+     * Native cancellation failures take precedence
+     * over synthetic cancellation errors.
+     */
+    private async assertNotAborted(): Promise<void> {
+
+        const controller = this.abortController;
+
+        if (!controller?.isAborted()) {
+            return;
+        }
+
+        await controller.waitForCancellation();
+
+        controller.throwIfCancellationRequested();
     }
 
     // ========================================================
@@ -234,25 +337,63 @@ export class CsvSource implements AsyncIterable<CsvChunk> {
         }
     }
 
-    /**
-     * Shared reading path for manual and
-     * asynchronous iterator consumption.
-     */
     private async readChunk(
         owner?: symbol,
     ): Promise<CsvChunk | null> {
 
         this.assertReadOwnership(owner);
 
-        const native = await CsvSource.invokeNative(
-            () => this.session.nextChunk(),
-        );
+        if (this.closeRequested) {
 
-        if (native == null) {
-            return null;
+            throw new CsvSessionClosedError(
+                'The CSV source is closed',
+            );
         }
 
-        return NativeCsvDtoAdapter.toChunk(native);
+        // Avoid introducing an asynchronous boundary
+        // before acquiring the native read guard
+        // when the signal has not been aborted.
+        if (this.abortController?.isAborted()) {
+
+            await this.assertNotAborted();
+        }
+
+        try {
+
+            const native = await CsvSource.invokeNative(
+                () => this.session.nextChunk(),
+            );
+
+            if (native == null) {
+
+                this.abortController?.dispose();
+
+                return null;
+            }
+
+            return NativeCsvDtoAdapter.toChunk(native);
+
+        } catch (error) {
+
+            // Preserve independent parser, I/O and
+            // validation failures.
+            //
+            // Only enrich genuine cancellation errors
+            // with the original AbortSignal reason.
+            if (
+                error instanceof CsvCancelledError
+                && this.abortController?.isAborted()
+            ) {
+
+                Object.defineProperty(error, 'abortReason', {
+                    value: this.abortController.reason(),
+                    configurable: true,
+                    enumerable: false,
+                });
+            }
+
+            throw error;
+        }
     }
 
     // ========================================================

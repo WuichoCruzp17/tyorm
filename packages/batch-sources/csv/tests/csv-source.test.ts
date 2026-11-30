@@ -180,22 +180,20 @@ describe('CsvSource native integration', () => {
         });
     });
 
-    it('should reject unsupported AbortSignal options', async () => {
+    it('should support AbortSignal options', async () => {
 
-        const path = await createFixture(
-            'id,name\n1,Alice\n',
+        const controller = new AbortController();
+
+        const source = await openSource(
+            'id,name\n1,Alice\n2,Bob\n',
+            {
+                signal: controller.signal,
+            },
         );
 
-        await expect(
-            CsvSource.open(path, {
-                signal: new AbortController().signal,
-            }),
-        ).rejects.toMatchObject({
-            code: CsvErrorCode.InvalidOption,
-            field: 'signal',
-        });
+        expect(await source.state())
+            .toBe(CsvSessionState.Active);
     });
-
     // ========================================================
     // Headers
     // ========================================================
