@@ -13,7 +13,9 @@
         "tests/public-contracts.test.ts",
         "tests/csv-options-validator.test.ts",
         "tests/csv-errors.test.ts",
-        "tests/native-csv-error-decoder.test.ts"
+        "tests/native-csv-error-decoder.test.ts",
+        "tests/native-csv-dto-adapter.test.ts",
+        "tests/csv-source.test.ts"
     ],
     "exclude": [
         "node_modules",
