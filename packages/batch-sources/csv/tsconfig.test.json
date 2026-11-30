@@ -11,7 +11,8 @@
     },
     "include": [
         "typescript/**/*.ts",
-        "tests/public-contracts.test.ts"
+        "tests/public-contracts.test.ts",
+        "tests/csv-options-validator.test.ts"
     ],
     "exclude": [
         "node_modules",

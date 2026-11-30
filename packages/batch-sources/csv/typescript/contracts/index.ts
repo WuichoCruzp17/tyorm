@@ -20,3 +20,7 @@ export * from './csv-headers.js';
 export * from './csv-session-state.js';
 
 export * from './csv-session-statistics.js';
+
+export * from './csv-reader-defaults.js';
+
+export * from './resolved-csv-reader-options.js';
