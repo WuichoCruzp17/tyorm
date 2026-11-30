@@ -19,7 +19,9 @@
         "tests/csv-async-iterator.test.ts",
         "tests/csv-source-iteration.test.ts",
         "tests/csv-abort-controller.test.ts",
-        "tests/csv-source-abort.test.ts"
+        "tests/csv-source-abort.test.ts",
+        "tests/csv-resource-management.test.ts",
+        "tests/csv-source-disposal.test.ts"
     ],
     "exclude": [
         "node_modules",

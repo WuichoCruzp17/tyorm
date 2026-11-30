@@ -48,7 +48,8 @@ import {
  * - Cooperative cancellation.
  * - Standard AbortSignal integration.
  */
-export class CsvSource implements AsyncIterable<CsvChunk> {
+export class CsvSource
+    implements AsyncIterable<CsvChunk>, AsyncDisposable {
 
     private readonly session: NativeCsvSession;
 
@@ -141,8 +142,16 @@ export class CsvSource implements AsyncIterable<CsvChunk> {
     // Async iterable protocol
     // ========================================================
 
+    /**
+     * Creates an exclusive asynchronous iterator.
+     *
+     * Iteration consumes the current source cursor.
+     * Finalizing an iterator does not close the source.
+     */
     public [Symbol.asyncIterator]():
         AsyncIterableIterator<CsvChunk, void, unknown> {
+
+        this.assertNotClosed();
 
         if (
             this.iterationOwner !== undefined
@@ -242,6 +251,19 @@ export class CsvSource implements AsyncIterable<CsvChunk> {
      *
      * Concurrent callers share the same close operation.
      */
+    /**
+ * Closes the native CSV session.
+ *
+ * Guarantees:
+ *
+ * - Prevents new data reads immediately.
+ * - Releases asynchronous iteration ownership.
+ * - Removes the AbortSignal listener.
+ * - Coalesces concurrent close and disposal requests.
+ * - Preserves native cleanup errors.
+ *
+ * Closing is terminal and cannot be reversed.
+ */
     public close(): Promise<void> {
 
         if (this.closePromise !== undefined) {
@@ -251,6 +273,10 @@ export class CsvSource implements AsyncIterable<CsvChunk> {
 
         this.closeRequested = true;
 
+        // A closed source must not retain an iteration owner.
+        this.iterationOwner = undefined;
+
+        // Prevent future signal-driven cancellation requests.
         this.abortController?.dispose();
 
         this.closePromise = CsvSource.invokeNative(
@@ -260,6 +286,19 @@ export class CsvSource implements AsyncIterable<CsvChunk> {
         return this.closePromise;
     }
 
+    /**
+ * Implements the explicit resource management protocol.
+ *
+ * Automatically invoked when an await-using declaration
+ * leaves its lexical scope.
+ *
+ * Disposal shares the same native close operation as
+ * explicit close() calls.
+ */
+    public [Symbol.asyncDispose](): Promise<void> {
+
+        return this.close();
+    }
     public isBusy(): boolean {
 
         try {
@@ -341,18 +380,10 @@ export class CsvSource implements AsyncIterable<CsvChunk> {
         owner?: symbol,
     ): Promise<CsvChunk | null> {
 
+        this.assertNotClosed();
+
         this.assertReadOwnership(owner);
 
-        if (this.closeRequested) {
-
-            throw new CsvSessionClosedError(
-                'The CSV source is closed',
-            );
-        }
-
-        // Avoid introducing an asynchronous boundary
-        // before acquiring the native read guard
-        // when the signal has not been aborted.
         if (this.abortController?.isAborted()) {
 
             await this.assertNotAborted();
@@ -375,11 +406,6 @@ export class CsvSource implements AsyncIterable<CsvChunk> {
 
         } catch (error) {
 
-            // Preserve independent parser, I/O and
-            // validation failures.
-            //
-            // Only enrich genuine cancellation errors
-            // with the original AbortSignal reason.
             if (
                 error instanceof CsvCancelledError
                 && this.abortController?.isAborted()
@@ -420,6 +446,20 @@ export class CsvSource implements AsyncIterable<CsvChunk> {
             throw new CsvOptionValidationError(
                 'path',
                 'File paths must not contain NUL characters',
+            );
+        }
+    }
+
+    /**
+ * Prevents operations that require an open source
+ * after terminal closure has been requested.
+ */
+    private assertNotClosed(): void {
+
+        if (this.closeRequested) {
+
+            throw new CsvSessionClosedError(
+                'The CSV source is closed',
             );
         }
     }
