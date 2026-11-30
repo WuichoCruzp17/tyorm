@@ -1,9 +1,6 @@
 use std::fs::File;
 use std::path::Path;
-
-use std::sync::{Arc, Mutex};
-
-use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, TryLockError};
 
 use crate::contracts::{
     CsvChunk, CsvHeaders, CsvReaderOptions, CsvSessionState, CsvSessionStatistics,
@@ -12,16 +9,27 @@ use crate::contracts::{
 use crate::streaming::CsvSession;
 
 use super::errors::NativeCsvError;
-use super::operation_guard::NativeOperationGuard;
+
+use super::session_control::{
+    NativeControlState, NativeSessionControl, NativeSessionOperationGuard,
+};
+
+// ============================================================
+// Native session handle
+// ============================================================
 
 #[derive(Clone)]
 pub struct NativeSessionHandle {
     session: Arc<Mutex<CsvSession<File>>>,
 
-    busy: Arc<AtomicBool>,
+    control: NativeSessionControl,
 }
 
 impl NativeSessionHandle {
+    // --------------------------------------------------------
+    // Initialization
+    // --------------------------------------------------------
+
     pub fn open(path: impl AsRef<Path>, options: CsvReaderOptions) -> Result<Self, NativeCsvError> {
         let session = CsvSession::from_path(path, options).map_err(NativeCsvError::from)?;
 
@@ -29,16 +37,71 @@ impl NativeSessionHandle {
     }
 
     pub fn new(session: CsvSession<File>) -> Self {
+        let cancellation_token = session.cancellation_token();
+
+        let control = NativeSessionControl::new(cancellation_token);
+
         Self {
             session: Arc::new(Mutex::new(session)),
-
-            busy: Arc::new(AtomicBool::new(false)),
+            control,
         }
     }
 
-    pub fn acquire_operation(&self) -> Result<NativeOperationGuard, NativeCsvError> {
-        NativeOperationGuard::acquire(Arc::clone(&self.busy))
+    // --------------------------------------------------------
+    // Operation acquisition
+    // --------------------------------------------------------
+
+    pub fn acquire_operation(&self) -> Result<NativeSessionOperationGuard, NativeCsvError> {
+        self.control.acquire_operation()
     }
+
+    pub fn is_busy(&self) -> bool {
+        self.control.is_busy()
+    }
+
+    pub fn control_state(&self) -> NativeControlState {
+        self.control.state()
+    }
+
+    // --------------------------------------------------------
+    // Cancellation
+    // --------------------------------------------------------
+
+    pub fn request_cancel(&self) {
+        self.control.request_cancel();
+    }
+
+    pub fn is_cancellation_requested(&self) -> bool {
+        self.control.is_cancellation_requested()
+    }
+
+    pub fn cancel(&self) -> Result<(), NativeCsvError> {
+        // Publish cancellation without waiting for
+        // the session mutex.
+        self.request_cancel();
+
+        match self.session.try_lock() {
+            Ok(mut session) => {
+                session.cancel();
+
+                Ok(())
+            }
+
+            Err(TryLockError::WouldBlock) => {
+                // The active operation will observe
+                // the shared cancellation token.
+                Ok(())
+            }
+
+            Err(TryLockError::Poisoned(_)) => {
+                Err(NativeCsvError::internal("CSV session mutex is poisoned"))
+            }
+        }
+    }
+
+    // --------------------------------------------------------
+    // Session access
+    // --------------------------------------------------------
 
     fn with_session<T>(
         &self,
@@ -49,12 +112,34 @@ impl NativeSessionHandle {
             .lock()
             .map_err(|_| NativeCsvError::internal("CSV session mutex is poisoned"))?;
 
-        operation(&mut session)
+        // Synchronize pending cancellation before
+        // executing the requested operation.
+        if self.control.is_cancellation_requested() {
+            session.cancel();
+        }
+
+        let result = operation(&mut session);
+
+        // Observe cancellation requested during
+        // the execution of the operation.
+        if self.control.is_cancellation_requested() {
+            session.cancel();
+        }
+
+        result
     }
+
+    // --------------------------------------------------------
+    // Chunk processing
+    // --------------------------------------------------------
 
     pub fn next_chunk(&self) -> Result<Option<CsvChunk>, NativeCsvError> {
         self.with_session(|session| session.next_chunk().map_err(NativeCsvError::from))
     }
+
+    // --------------------------------------------------------
+    // Session metadata
+    // --------------------------------------------------------
 
     pub fn headers(&self) -> Result<Option<CsvHeaders>, NativeCsvError> {
         self.with_session(|session| Ok(session.header_metadata().cloned()))
@@ -68,11 +153,97 @@ impl NativeSessionHandle {
         self.with_session(|session| Ok(session.state()))
     }
 
+    // --------------------------------------------------------
+    // Session lifecycle
+    // --------------------------------------------------------
+
     pub fn close(&self) -> Result<(), NativeCsvError> {
         self.with_session(|session| {
             session.close();
 
             Ok(())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use std::io::Write;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
+
+    use tempfile::NamedTempFile;
+
+    fn create_handle() -> (NamedTempFile, NativeSessionHandle) {
+        let mut file = NamedTempFile::new().unwrap();
+
+        file.write_all(b"id,name\n1,Alice\n2,Bob\n").unwrap();
+
+        file.flush().unwrap();
+
+        let handle = NativeSessionHandle::open(file.path(), CsvReaderOptions::default()).unwrap();
+
+        (file, handle)
+    }
+
+    #[test]
+    fn should_request_cancel_without_session_mutex() {
+        let (_file, handle) = create_handle();
+
+        let locked = handle.session.lock().unwrap();
+
+        let shared = handle.clone();
+
+        let (sender, receiver) = mpsc::channel();
+
+        let worker = thread::spawn(move || {
+            shared.request_cancel();
+
+            sender.send(()).unwrap();
+        });
+
+        let result = receiver.recv_timeout(Duration::from_secs(5));
+
+        drop(locked);
+
+        worker.join().unwrap();
+
+        assert!(result.is_ok(), "Cancellation waited for the session mutex");
+
+        assert!(handle.is_cancellation_requested());
+    }
+
+    #[test]
+    fn should_cancel_without_waiting_for_locked_session() {
+        let (_file, handle) = create_handle();
+
+        let locked = handle.session.lock().unwrap();
+
+        let shared = handle.clone();
+
+        let (sender, receiver) = mpsc::channel();
+
+        let worker = thread::spawn(move || {
+            let result = shared.cancel();
+
+            sender.send(result).unwrap();
+        });
+
+        let result = receiver.recv_timeout(Duration::from_secs(5));
+
+        drop(locked);
+
+        worker.join().unwrap();
+
+        assert!(result.is_ok(), "Cancel waited for the session mutex");
+
+        result.unwrap().unwrap();
+
+        assert!(handle.is_cancellation_requested());
+
+        assert_eq!(handle.state().unwrap(), CsvSessionState::Cancelled,);
     }
 }

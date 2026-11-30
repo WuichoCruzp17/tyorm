@@ -1,20 +1,22 @@
 use napi::{Env, Result, Task};
 
+use napi_derive::napi;
+
 use crate::contracts::CsvHeaders;
 
 use crate::bindings::{
-    NativeCsvHeaders, operation_guard::NativeOperationGuard, session_handle::NativeSessionHandle,
+    NativeCsvHeaders, session_control::NativeSessionOperationGuard,
+    session_handle::NativeSessionHandle,
 };
 
-use napi_derive::napi;
 pub struct HeadersTask {
     handle: NativeSessionHandle,
 
-    _operation: NativeOperationGuard,
+    _operation: NativeSessionOperationGuard,
 }
 
 impl HeadersTask {
-    pub fn new(handle: NativeSessionHandle, operation: NativeOperationGuard) -> Self {
+    pub fn new(handle: NativeSessionHandle, operation: NativeSessionOperationGuard) -> Self {
         Self {
             handle,
             _operation: operation,

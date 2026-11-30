@@ -1,21 +1,22 @@
 use napi::{Env, Result, Task};
 
+use napi_derive::napi;
+
 use crate::contracts::CsvChunk;
 
 use crate::bindings::{
-    NativeCsvChunk, operation_guard::NativeOperationGuard, session_handle::NativeSessionHandle,
+    NativeCsvChunk, session_control::NativeSessionOperationGuard,
+    session_handle::NativeSessionHandle,
 };
-
-use napi_derive::napi;
 
 pub struct NextChunkTask {
     handle: NativeSessionHandle,
 
-    _operation: NativeOperationGuard,
+    _operation: NativeSessionOperationGuard,
 }
 
 impl NextChunkTask {
-    pub fn new(handle: NativeSessionHandle, operation: NativeOperationGuard) -> Self {
+    pub fn new(handle: NativeSessionHandle, operation: NativeSessionOperationGuard) -> Self {
         Self {
             handle,
             _operation: operation,

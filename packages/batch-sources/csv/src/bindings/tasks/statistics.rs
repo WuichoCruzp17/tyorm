@@ -1,22 +1,22 @@
 use napi::{Env, Result, Task};
 
-use crate::contracts::CsvSessionStatistics;
-
 use napi_derive::napi;
 
+use crate::contracts::CsvSessionStatistics;
+
 use crate::bindings::{
-    NativeCsvSessionStatistics, operation_guard::NativeOperationGuard,
+    NativeCsvSessionStatistics, session_control::NativeSessionOperationGuard,
     session_handle::NativeSessionHandle,
 };
 
 pub struct StatisticsTask {
     handle: NativeSessionHandle,
 
-    _operation: NativeOperationGuard,
+    _operation: NativeSessionOperationGuard,
 }
 
 impl StatisticsTask {
-    pub fn new(handle: NativeSessionHandle, operation: NativeOperationGuard) -> Self {
+    pub fn new(handle: NativeSessionHandle, operation: NativeSessionOperationGuard) -> Self {
         Self {
             handle,
             _operation: operation,

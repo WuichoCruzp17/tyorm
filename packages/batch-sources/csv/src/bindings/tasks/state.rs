@@ -1,21 +1,22 @@
 use napi::{Env, Result, Task};
 
+use napi_derive::napi;
+
 use crate::contracts::CsvSessionState;
 
 use crate::bindings::{
-    operation_guard::NativeOperationGuard, session_handle::NativeSessionHandle, session_state_name,
+    session_control::NativeSessionOperationGuard, session_handle::NativeSessionHandle,
+    state::session_state_name,
 };
-
-use napi_derive::napi;
 
 pub struct StateTask {
     handle: NativeSessionHandle,
 
-    _operation: NativeOperationGuard,
+    _operation: NativeSessionOperationGuard,
 }
 
 impl StateTask {
-    pub fn new(handle: NativeSessionHandle, operation: NativeOperationGuard) -> Self {
+    pub fn new(handle: NativeSessionHandle, operation: NativeSessionOperationGuard) -> Self {
         Self {
             handle,
             _operation: operation,

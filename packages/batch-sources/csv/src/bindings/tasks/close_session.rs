@@ -1,17 +1,19 @@
 use napi::{Env, Result, Task};
 
-use crate::bindings::{operation_guard::NativeOperationGuard, session_handle::NativeSessionHandle};
+use napi_derive::napi;
+
+use crate::bindings::{
+    session_control::NativeSessionOperationGuard, session_handle::NativeSessionHandle,
+};
 
 pub struct CloseSessionTask {
     handle: NativeSessionHandle,
 
-    _operation: NativeOperationGuard,
+    _operation: NativeSessionOperationGuard,
 }
 
-use napi_derive::napi;
-
 impl CloseSessionTask {
-    pub fn new(handle: NativeSessionHandle, operation: NativeOperationGuard) -> Self {
+    pub fn new(handle: NativeSessionHandle, operation: NativeSessionOperationGuard) -> Self {
         Self {
             handle,
             _operation: operation,
@@ -20,7 +22,6 @@ impl CloseSessionTask {
 }
 
 #[napi]
-
 impl Task for CloseSessionTask {
     type Output = ();
 
