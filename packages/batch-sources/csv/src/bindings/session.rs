@@ -84,7 +84,7 @@ impl NativeCsvSession {
     pub fn headers(&self) -> Result<AsyncTask<HeadersTask>> {
         let operation = self
             .handle
-            .acquire_operation()
+            .acquire_metadata_operation()
             .map_err(|error| error.into_napi_error())?;
 
         Ok(AsyncTask::new(HeadersTask::new(
@@ -97,7 +97,7 @@ impl NativeCsvSession {
     pub fn statistics(&self) -> Result<AsyncTask<StatisticsTask>> {
         let operation = self
             .handle
-            .acquire_operation()
+            .acquire_metadata_operation()
             .map_err(|error| error.into_napi_error())?;
 
         Ok(AsyncTask::new(StatisticsTask::new(
@@ -110,7 +110,7 @@ impl NativeCsvSession {
     pub fn state(&self) -> Result<AsyncTask<StateTask>> {
         let operation = self
             .handle
-            .acquire_operation()
+            .acquire_metadata_operation()
             .map_err(|error| error.into_napi_error())?;
 
         Ok(AsyncTask::new(StateTask::new(
@@ -146,15 +146,11 @@ impl NativeCsvSession {
     // --------------------------------------------------------
 
     #[napi]
-    pub fn close(&self) -> Result<AsyncTask<CloseSessionTask>> {
-        let operation = self
-            .handle
-            .acquire_operation()
-            .map_err(|error| error.into_napi_error())?;
+    pub fn close(&self) -> AsyncTask<CloseSessionTask> {
+        // Prevent new reads immediately.
+        self.handle.request_close();
 
-        Ok(AsyncTask::new(CloseSessionTask::new(
-            self.handle.clone(),
-            operation,
-        )))
+        // Complete physical cleanup in a worker.
+        AsyncTask::new(CloseSessionTask::new(self.handle.clone()))
     }
 }

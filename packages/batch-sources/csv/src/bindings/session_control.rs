@@ -20,6 +20,7 @@ pub enum NativeControlState {
     BusyClosing = 3,
     Closing = 4,
     Closed = 5,
+    ClosedBusy = 6,
 }
 
 impl NativeControlState {
@@ -31,24 +32,32 @@ impl NativeControlState {
             3 => Self::BusyClosing,
             4 => Self::Closing,
             5 => Self::Closed,
+            6 => Self::ClosedBusy,
 
             _ => unreachable!("Invalid native control state: {value}"),
         }
     }
 
     pub fn is_busy(self) -> bool {
-        matches!(self, Self::Busy | Self::BusyClosing | Self::Closing)
+        matches!(
+            self,
+            Self::Busy | Self::BusyClosing | Self::Closing | Self::ClosedBusy
+        )
     }
 
     pub fn is_close_requested(self) -> bool {
         matches!(
             self,
-            Self::CloseRequested | Self::BusyClosing | Self::Closing | Self::Closed
+            Self::CloseRequested
+                | Self::BusyClosing
+                | Self::Closing
+                | Self::Closed
+                | Self::ClosedBusy
         )
     }
 
     pub fn is_closed(self) -> bool {
-        self == Self::Closed
+        matches!(self, Self::Closed | Self::ClosedBusy)
     }
 }
 
@@ -171,7 +180,7 @@ impl NativeSessionControl {
                     return;
                 }
 
-                NativeControlState::Closed => {
+                NativeControlState::Closed | NativeControlState::ClosedBusy => {
                     return;
                 }
             };
@@ -229,11 +238,70 @@ impl NativeSessionControl {
 
                 NativeControlState::BusyClosing => NativeControlState::CloseRequested,
 
+                NativeControlState::ClosedBusy => NativeControlState::Closed,
+
                 _ => unreachable!("Cannot release operation in state {current:?}"),
             };
 
             if self.transition(current, next) {
                 return;
+            }
+        }
+    }
+
+    pub fn acquire_metadata_operation(
+        &self,
+    ) -> Result<NativeSessionOperationGuard, NativeCsvError> {
+        loop {
+            let current = self.state();
+
+            let next = match current {
+                NativeControlState::Idle => NativeControlState::Busy,
+
+                NativeControlState::Closed => NativeControlState::ClosedBusy,
+
+                NativeControlState::Busy | NativeControlState::ClosedBusy => {
+                    return Err(NativeCsvError::session_busy());
+                }
+
+                NativeControlState::CloseRequested
+                | NativeControlState::BusyClosing
+                | NativeControlState::Closing => {
+                    return Err(Self::closed_error());
+                }
+            };
+
+            if self.transition(current, next) {
+                return Ok(NativeSessionOperationGuard {
+                    control: self.clone(),
+                });
+            }
+        }
+    }
+
+    pub(super) fn confirm_physical_close(&self) -> Result<(), NativeCsvError> {
+        loop {
+            let current = self.state();
+
+            let next = match current {
+                NativeControlState::CloseRequested => NativeControlState::Closed,
+
+                NativeControlState::BusyClosing => NativeControlState::ClosedBusy,
+
+                NativeControlState::Closed | NativeControlState::ClosedBusy => {
+                    return Ok(());
+                }
+
+                _ => {
+                    return Err(NativeCsvError::internal(format!(
+                        "Cannot confirm physical close \
+                             in state {current:?}"
+                    )));
+                }
+            };
+
+            if self.transition(current, next) {
+                return Ok(());
             }
         }
     }

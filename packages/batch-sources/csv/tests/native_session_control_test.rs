@@ -554,3 +554,99 @@ fn should_keep_independent_controllers_isolated() {
 
     assert!(second.acquire_operation().is_ok());
 }
+
+#[test]
+fn should_acquire_metadata_from_idle_state() {
+    let control = create_control();
+
+    let guard = control.acquire_metadata_operation().unwrap();
+
+    assert_eq!(control.state(), NativeControlState::Busy,);
+
+    drop(guard);
+
+    assert_eq!(control.state(), NativeControlState::Idle,);
+}
+
+#[test]
+fn should_acquire_metadata_after_close() {
+    let control = create_control();
+
+    control.request_close();
+
+    control.try_acquire_close().unwrap().complete();
+
+    let guard = control.acquire_metadata_operation().unwrap();
+
+    assert_eq!(control.state(), NativeControlState::ClosedBusy,);
+
+    assert!(control.is_closed());
+
+    assert!(control.is_busy());
+
+    drop(guard);
+
+    assert_eq!(control.state(), NativeControlState::Closed,);
+}
+
+#[test]
+fn should_reject_concurrent_closed_metadata_operations() {
+    let control = create_control();
+
+    control.request_close();
+
+    control.try_acquire_close().unwrap().complete();
+
+    let _guard = control.acquire_metadata_operation().unwrap();
+
+    let error = control.acquire_metadata_operation().unwrap_err();
+
+    assert_eq!(error.code, NativeCsvErrorCode::CsvSessionBusy,);
+}
+
+#[test]
+fn should_reject_read_during_closed_metadata_operation() {
+    let control = create_control();
+
+    control.request_close();
+
+    control.try_acquire_close().unwrap().complete();
+
+    let _guard = control.acquire_metadata_operation().unwrap();
+
+    let error = control.acquire_operation().unwrap_err();
+
+    assert_eq!(error.code, NativeCsvErrorCode::CsvSessionClosed,);
+}
+
+#[test]
+fn should_reject_metadata_during_close_request() {
+    let control = create_control();
+
+    control.request_close();
+
+    let error = control.acquire_metadata_operation().unwrap_err();
+
+    assert_eq!(error.code, NativeCsvErrorCode::CsvSessionClosed,);
+}
+
+#[test]
+fn should_preserve_closed_busy_on_repeated_close_request() {
+    let control = create_control();
+
+    control.request_close();
+
+    control.try_acquire_close().unwrap().complete();
+
+    let guard = control.acquire_metadata_operation().unwrap();
+
+    control.request_close();
+
+    assert_eq!(control.state(), NativeControlState::ClosedBusy,);
+
+    drop(guard);
+
+    assert!(control.is_closed());
+
+    assert!(!control.is_busy());
+}

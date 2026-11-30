@@ -1,5 +1,6 @@
 use std::fs::File;
 use std::path::Path;
+
 use std::sync::{Arc, Mutex, TryLockError};
 
 use crate::contracts::{
@@ -55,12 +56,26 @@ impl NativeSessionHandle {
         self.control.acquire_operation()
     }
 
+    pub fn acquire_metadata_operation(
+        &self,
+    ) -> Result<NativeSessionOperationGuard, NativeCsvError> {
+        self.control.acquire_metadata_operation()
+    }
+
     pub fn is_busy(&self) -> bool {
         self.control.is_busy()
     }
 
     pub fn control_state(&self) -> NativeControlState {
         self.control.state()
+    }
+
+    pub fn is_close_requested(&self) -> bool {
+        self.control.is_close_requested()
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.control.is_closed()
     }
 
     // --------------------------------------------------------
@@ -76,8 +91,6 @@ impl NativeSessionHandle {
     }
 
     pub fn cancel(&self) -> Result<(), NativeCsvError> {
-        // Publish cancellation without waiting for
-        // the session mutex.
         self.request_cancel();
 
         match self.session.try_lock() {
@@ -87,11 +100,7 @@ impl NativeSessionHandle {
                 Ok(())
             }
 
-            Err(TryLockError::WouldBlock) => {
-                // The active operation will observe
-                // the shared cancellation token.
-                Ok(())
-            }
+            Err(TryLockError::WouldBlock) => Ok(()),
 
             Err(TryLockError::Poisoned(_)) => {
                 Err(NativeCsvError::internal("CSV session mutex is poisoned"))
@@ -100,8 +109,6 @@ impl NativeSessionHandle {
     }
 
     pub fn complete_cancellation(&self) -> Result<(), NativeCsvError> {
-        // Ensure cancellation is requested before
-        // waiting for exclusive session access.
         self.request_cancel();
 
         let mut session = self
@@ -109,8 +116,6 @@ impl NativeSessionHandle {
             .lock()
             .map_err(|_| NativeCsvError::internal("CSV session mutex is poisoned"))?;
 
-        // Preserve terminal states and release the
-        // reader if the session is still active.
         session.cancel();
 
         Ok(())
@@ -129,16 +134,12 @@ impl NativeSessionHandle {
             .lock()
             .map_err(|_| NativeCsvError::internal("CSV session mutex is poisoned"))?;
 
-        // Synchronize pending cancellation before
-        // executing the requested operation.
         if self.control.is_cancellation_requested() {
             session.cancel();
         }
 
         let result = operation(&mut session);
 
-        // Observe cancellation requested during
-        // the execution of the operation.
         if self.control.is_cancellation_requested() {
             session.cancel();
         }
@@ -151,7 +152,13 @@ impl NativeSessionHandle {
     // --------------------------------------------------------
 
     pub fn next_chunk(&self) -> Result<Option<CsvChunk>, NativeCsvError> {
-        self.with_session(|session| session.next_chunk().map_err(NativeCsvError::from))
+        self.with_session(|session| {
+            if self.control.is_close_requested() {
+                return Err(NativeCsvError::from(crate::errors::CsvError::SessionClosed));
+            }
+
+            session.next_chunk().map_err(NativeCsvError::from)
+        })
     }
 
     // --------------------------------------------------------
@@ -171,15 +178,44 @@ impl NativeSessionHandle {
     }
 
     // --------------------------------------------------------
-    // Session lifecycle
+    // Close request
     // --------------------------------------------------------
 
-    pub fn close(&self) -> Result<(), NativeCsvError> {
-        self.with_session(|session| {
-            session.close();
+    pub fn request_close(&self) {
+        self.control.request_close();
+    }
 
-            Ok(())
-        })
+    // --------------------------------------------------------
+    // Physical close
+    // --------------------------------------------------------
+
+    pub fn complete_close(&self) -> Result<(), NativeCsvError> {
+        self.request_close();
+
+        // Never wait for the operation guard.
+        // The session mutex protects physical access
+        // to the CSV reader.
+        let mut session = self
+            .session
+            .lock()
+            .map_err(|_| NativeCsvError::internal("CSV session mutex is poisoned"))?;
+
+        if self.control.is_closed() {
+            return Ok(());
+        }
+
+        // Release the reader and pending records.
+        // Preserve headers and final statistics.
+        session.close();
+
+        // Publish Closed while the mutex is still held.
+        self.control.confirm_physical_close()?;
+
+        Ok(())
+    }
+
+    pub fn close(&self) -> Result<(), NativeCsvError> {
+        self.complete_close()
     }
 }
 
@@ -316,5 +352,92 @@ mod tests {
         result.unwrap().unwrap();
 
         assert_eq!(handle.state().unwrap(), CsvSessionState::Cancelled,);
+    }
+
+    #[test]
+    fn should_request_close_without_waiting_for_mutex() {
+        let (_file, handle) = create_handle();
+
+        let locked = handle.session.lock().unwrap();
+
+        let shared = handle.clone();
+
+        let (sender, receiver) = mpsc::channel();
+
+        let worker = thread::spawn(move || {
+            shared.request_close();
+
+            sender.send(()).unwrap();
+        });
+
+        let result = receiver.recv_timeout(Duration::from_secs(5));
+
+        drop(locked);
+
+        worker.join().unwrap();
+
+        assert!(result.is_ok(), "Close request waited for the session mutex");
+
+        assert!(handle.is_close_requested());
+
+        assert!(handle.is_cancellation_requested());
+
+        handle.complete_close().unwrap();
+
+        assert!(handle.is_closed());
+    }
+
+    #[test]
+    fn should_complete_close_after_mutex_release() {
+        let (_file, handle) = create_handle();
+
+        let locked = handle.session.lock().unwrap();
+
+        let shared = handle.clone();
+
+        let (started_tx, started_rx) = mpsc::channel();
+
+        let (finished_tx, finished_rx) = mpsc::channel();
+
+        let worker = thread::spawn(move || {
+            shared.request_close();
+
+            started_tx.send(()).unwrap();
+
+            let result = shared.complete_close();
+
+            finished_tx.send(result).unwrap();
+        });
+
+        let started = started_rx.recv_timeout(Duration::from_secs(5));
+
+        let premature_result = finished_rx.try_recv();
+
+        let completed_prematurely = premature_result.is_ok();
+
+        drop(locked);
+
+        let result = match premature_result {
+            Ok(result) => Ok(result),
+
+            Err(mpsc::TryRecvError::Empty) => finished_rx.recv_timeout(Duration::from_secs(5)),
+
+            Err(mpsc::TryRecvError::Disconnected) => Err(mpsc::RecvTimeoutError::Disconnected),
+        };
+
+        worker.join().unwrap();
+
+        assert!(started.is_ok());
+
+        assert!(
+            !completed_prematurely,
+            "Close completed while session mutex was locked"
+        );
+
+        result.unwrap().unwrap();
+
+        assert!(handle.is_closed());
+
+        assert_eq!(handle.state().unwrap(), CsvSessionState::Closed,);
     }
 }
