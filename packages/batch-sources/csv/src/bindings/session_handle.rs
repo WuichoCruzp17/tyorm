@@ -440,4 +440,89 @@ mod tests {
 
         assert_eq!(handle.state().unwrap(), CsvSessionState::Closed,);
     }
+
+    #[test]
+    fn should_close_file_while_handle_remains_alive() {
+        let directory = tempfile::tempdir().unwrap();
+
+        let path = directory.path().join("customers.csv");
+
+        std::fs::write(&path, b"id,name\n1,Alice\n2,Bob\n").unwrap();
+
+        let handle = NativeSessionHandle::open(&path, CsvReaderOptions::default()).unwrap();
+
+        handle.close().unwrap();
+
+        std::fs::remove_file(&path).unwrap();
+
+        assert!(!path.exists());
+
+        assert_eq!(handle.state().unwrap(), CsvSessionState::Closed,);
+
+        assert!(handle.headers().unwrap().is_some());
+    }
+
+    #[test]
+    fn should_release_file_after_cancellation() {
+        let directory = tempfile::tempdir().unwrap();
+
+        let path = directory.path().join("customers.csv");
+
+        std::fs::write(&path, b"id,name\n1,Alice\n2,Bob\n").unwrap();
+
+        let handle = NativeSessionHandle::open(&path, CsvReaderOptions::default()).unwrap();
+
+        handle.complete_cancellation().unwrap();
+
+        std::fs::remove_file(&path).unwrap();
+
+        assert!(!path.exists());
+
+        assert_eq!(handle.state().unwrap(), CsvSessionState::Cancelled,);
+    }
+
+    #[test]
+    fn should_report_structured_error_for_poisoned_mutex() {
+        let (_file, handle) = create_handle();
+
+        let shared = handle.clone();
+
+        let worker = thread::spawn(move || {
+            let _locked = shared.session.lock().unwrap();
+
+            panic!("Simulated session mutex poisoning");
+        });
+
+        assert!(worker.join().is_err());
+
+        let error = handle.complete_close().unwrap_err();
+
+        assert_eq!(
+            error.code,
+            crate::bindings::NativeCsvErrorCode::CsvInternalError,
+        );
+
+        assert!(handle.is_close_requested());
+
+        assert!(!handle.is_closed());
+    }
+
+    #[test]
+    fn should_preserve_closed_state_when_guard_is_dropped_after_close() {
+        let (_file, handle) = create_handle();
+
+        let operation = handle.acquire_operation().unwrap();
+
+        handle.complete_close().unwrap();
+
+        assert_eq!(handle.control_state(), NativeControlState::ClosedBusy,);
+
+        drop(operation);
+
+        assert_eq!(handle.control_state(), NativeControlState::Closed,);
+
+        assert!(!handle.is_busy());
+
+        assert!(handle.is_closed());
+    }
 }
