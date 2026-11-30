@@ -17,10 +17,15 @@
         "test:stress": "vitest run tests/native-session-stress.test.ts",
         "test:stress:rust": "cargo test --release --test native_stress_test",
         "test:stress:rust:heavy": "cargo test --release --test native_stress_test -- --ignored",
-        "benchmark": "node benchmarks/csv-benchmark.mjs"
+        "benchmark": "node benchmarks/csv-benchmark.mjs",
+        "typecheck:ts": "tsc --project tsconfig.json --noEmit",
+        "build:ts": "tsc --project tsconfig.json",
+        "typecheck:tests": "tsc --project tsconfig.test.json"
     },
     "devDependencies": {
         "@napi-rs/cli": "^3.11.1",
+        "@types/node": "24",
+        "typescript": "^5.8.0",
         "vitest": "^4.1.12"
     }
 }
