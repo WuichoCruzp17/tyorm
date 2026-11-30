@@ -9,7 +9,8 @@ use super::{
     errors::to_napi_error,
     session_handle::NativeSessionHandle,
     tasks::{
-        CloseSessionTask, HeadersTask, NextChunkTask, OpenSessionTask, StateTask, StatisticsTask,
+        CancelSessionTask, CloseSessionTask, HeadersTask, NextChunkTask, OpenSessionTask,
+        StateTask, StatisticsTask,
     },
 };
 
@@ -23,7 +24,7 @@ pub struct NativeCsvSession {
 }
 
 // ============================================================
-// Internal constructor
+// Internal constructors
 // ============================================================
 
 impl NativeCsvSession {
@@ -33,16 +34,16 @@ impl NativeCsvSession {
 }
 
 // ============================================================
-// Public NAPI interface
+// Public Node.js API
 // ============================================================
 
 #[napi]
 impl NativeCsvSession {
     // --------------------------------------------------------
-    // Open session
+    // Session initialization
     // --------------------------------------------------------
 
-    #[napi(ts_return_type = "Promise<NativeCsvSession>")]
+    #[napi]
     pub fn open(
         path: String,
         options: Option<NativeCsvReaderOptions>,
@@ -52,88 +53,108 @@ impl NativeCsvSession {
             .into_core()
             .map_err(to_napi_error)?;
 
-        let task = OpenSessionTask::new(PathBuf::from(path), options);
-
-        Ok(AsyncTask::new(task))
+        Ok(AsyncTask::new(OpenSessionTask::new(
+            PathBuf::from(path),
+            options,
+        )))
     }
 
     // --------------------------------------------------------
-    // Read next chunk
+    // Chunk processing
     // --------------------------------------------------------
 
-    #[napi(ts_return_type = "Promise<NativeCsvChunk | null | undefined>")]
+    #[napi]
     pub fn next_chunk(&self) -> Result<AsyncTask<NextChunkTask>> {
         let operation = self
             .handle
             .acquire_operation()
             .map_err(|error| error.into_napi_error())?;
 
-        let task = NextChunkTask::new(self.handle.clone(), operation);
-
-        Ok(AsyncTask::new(task))
+        Ok(AsyncTask::new(NextChunkTask::new(
+            self.handle.clone(),
+            operation,
+        )))
     }
 
     // --------------------------------------------------------
-    // Headers
+    // Metadata
     // --------------------------------------------------------
 
-    #[napi(ts_return_type = "Promise<NativeCsvHeaders | null | undefined>")]
+    #[napi]
     pub fn headers(&self) -> Result<AsyncTask<HeadersTask>> {
         let operation = self
             .handle
             .acquire_operation()
             .map_err(|error| error.into_napi_error())?;
 
-        let task = HeadersTask::new(self.handle.clone(), operation);
-
-        Ok(AsyncTask::new(task))
+        Ok(AsyncTask::new(HeadersTask::new(
+            self.handle.clone(),
+            operation,
+        )))
     }
 
-    // --------------------------------------------------------
-    // Statistics
-    // --------------------------------------------------------
-
-    #[napi(ts_return_type = "Promise<NativeCsvSessionStatistics>")]
+    #[napi]
     pub fn statistics(&self) -> Result<AsyncTask<StatisticsTask>> {
         let operation = self
             .handle
             .acquire_operation()
             .map_err(|error| error.into_napi_error())?;
 
-        let task = StatisticsTask::new(self.handle.clone(), operation);
-
-        Ok(AsyncTask::new(task))
+        Ok(AsyncTask::new(StatisticsTask::new(
+            self.handle.clone(),
+            operation,
+        )))
     }
 
-    // --------------------------------------------------------
-    // Session state
-    // --------------------------------------------------------
-
-    #[napi(ts_return_type = "Promise<string>")]
+    #[napi]
     pub fn state(&self) -> Result<AsyncTask<StateTask>> {
         let operation = self
             .handle
             .acquire_operation()
             .map_err(|error| error.into_napi_error())?;
 
-        let task = StateTask::new(self.handle.clone(), operation);
-
-        Ok(AsyncTask::new(task))
+        Ok(AsyncTask::new(StateTask::new(
+            self.handle.clone(),
+            operation,
+        )))
     }
 
     // --------------------------------------------------------
-    // Close session
+    // Cancellation
     // --------------------------------------------------------
 
-    #[napi(ts_return_type = "Promise<void>")]
+    #[napi]
+    pub fn cancel(&self) -> AsyncTask<CancelSessionTask> {
+        // Publish cancellation immediately,
+        // before scheduling the worker.
+        self.handle.request_cancel();
+
+        AsyncTask::new(CancelSessionTask::new(self.handle.clone()))
+    }
+
+    // --------------------------------------------------------
+    // Concurrency state
+    // --------------------------------------------------------
+
+    #[napi]
+    pub fn is_busy(&self) -> bool {
+        self.handle.is_busy()
+    }
+
+    // --------------------------------------------------------
+    // Session lifecycle
+    // --------------------------------------------------------
+
+    #[napi]
     pub fn close(&self) -> Result<AsyncTask<CloseSessionTask>> {
         let operation = self
             .handle
             .acquire_operation()
             .map_err(|error| error.into_napi_error())?;
 
-        let task = CloseSessionTask::new(self.handle.clone(), operation);
-
-        Ok(AsyncTask::new(task))
+        Ok(AsyncTask::new(CloseSessionTask::new(
+            self.handle.clone(),
+            operation,
+        )))
     }
 }

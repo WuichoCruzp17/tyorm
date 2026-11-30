@@ -387,3 +387,83 @@ fn should_allow_concurrent_cancellation_requests() {
 
     assert!(!handle.is_busy());
 }
+
+// ============================================================
+// Cancellation completion
+// ============================================================
+
+#[test]
+fn should_complete_cancellation_for_idle_session() {
+    let (_file, handle) = default_session();
+
+    handle.complete_cancellation().unwrap();
+
+    assert!(handle.is_cancellation_requested());
+
+    assert_eq!(handle.state().unwrap(), CsvSessionState::Cancelled,);
+}
+
+#[test]
+fn should_complete_pending_cancellation() {
+    let (_file, handle) = default_session();
+
+    handle.request_cancel();
+
+    handle.complete_cancellation().unwrap();
+
+    assert_eq!(handle.state().unwrap(), CsvSessionState::Cancelled,);
+}
+
+#[test]
+fn should_complete_cancellation_while_guard_is_active() {
+    let (_file, handle) = default_session();
+
+    let operation = handle.acquire_operation().unwrap();
+
+    handle.complete_cancellation().unwrap();
+
+    assert!(handle.is_busy());
+
+    assert_eq!(handle.state().unwrap(), CsvSessionState::Cancelled,);
+
+    drop(operation);
+
+    assert!(!handle.is_busy());
+}
+
+#[test]
+fn should_allow_repeated_cancellation_completion() {
+    let (_file, handle) = default_session();
+
+    for _ in 0..10 {
+        handle.complete_cancellation().unwrap();
+    }
+
+    assert_eq!(handle.state().unwrap(), CsvSessionState::Cancelled,);
+}
+
+#[test]
+fn should_preserve_completed_session_on_cancellation_completion() {
+    let (_file, handle) = default_session();
+
+    while handle.next_chunk().unwrap().is_some() {}
+
+    let before = handle.statistics().unwrap();
+
+    handle.complete_cancellation().unwrap();
+
+    assert_eq!(handle.state().unwrap(), CsvSessionState::Completed,);
+
+    assert_eq!(handle.statistics().unwrap(), before,);
+}
+
+#[test]
+fn should_preserve_closed_session_on_cancellation_completion() {
+    let (_file, handle) = default_session();
+
+    handle.close().unwrap();
+
+    handle.complete_cancellation().unwrap();
+
+    assert_eq!(handle.state().unwrap(), CsvSessionState::Closed,);
+}

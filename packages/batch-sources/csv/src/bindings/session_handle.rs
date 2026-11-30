@@ -99,6 +99,23 @@ impl NativeSessionHandle {
         }
     }
 
+    pub fn complete_cancellation(&self) -> Result<(), NativeCsvError> {
+        // Ensure cancellation is requested before
+        // waiting for exclusive session access.
+        self.request_cancel();
+
+        let mut session = self
+            .session
+            .lock()
+            .map_err(|_| NativeCsvError::internal("CSV session mutex is poisoned"))?;
+
+        // Preserve terminal states and release the
+        // reader if the session is still active.
+        session.cancel();
+
+        Ok(())
+    }
+
     // --------------------------------------------------------
     // Session access
     // --------------------------------------------------------
@@ -243,6 +260,60 @@ mod tests {
         result.unwrap().unwrap();
 
         assert!(handle.is_cancellation_requested());
+
+        assert_eq!(handle.state().unwrap(), CsvSessionState::Cancelled,);
+    }
+
+    #[test]
+    fn should_complete_cancellation_after_mutex_release() {
+        let (_file, handle) = create_handle();
+
+        let locked = handle.session.lock().unwrap();
+
+        let shared = handle.clone();
+
+        let (started_tx, started_rx) = mpsc::channel();
+
+        let (finished_tx, finished_rx) = mpsc::channel();
+
+        let worker = thread::spawn(move || {
+            shared.request_cancel();
+
+            started_tx.send(()).unwrap();
+
+            let result = shared.complete_cancellation();
+
+            finished_tx.send(result).unwrap();
+        });
+
+        let started = started_rx.recv_timeout(Duration::from_secs(5));
+
+        let premature_result = finished_rx.try_recv();
+
+        drop(locked);
+
+        let completed_prematurely = premature_result.is_ok();
+
+        let result = match premature_result {
+            Ok(result) => Ok(result),
+
+            Err(mpsc::TryRecvError::Empty) => finished_rx.recv_timeout(Duration::from_secs(5)),
+
+            Err(mpsc::TryRecvError::Disconnected) => Err(mpsc::RecvTimeoutError::Disconnected),
+        };
+
+        worker.join().unwrap();
+
+        assert!(
+            !completed_prematurely,
+            "Cancellation completed while the mutex was locked"
+        );
+
+        assert!(started.is_ok(), "Cancellation worker did not start");
+
+        assert!(handle.is_cancellation_requested(),);
+
+        result.unwrap().unwrap();
 
         assert_eq!(handle.state().unwrap(), CsvSessionState::Cancelled,);
     }
