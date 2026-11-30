@@ -1,4 +1,3 @@
-
 {
     "extends": "./tsconfig.json",
     "compilerOptions": {
@@ -12,7 +11,9 @@
     "include": [
         "typescript/**/*.ts",
         "tests/public-contracts.test.ts",
-        "tests/csv-options-validator.test.ts"
+        "tests/csv-options-validator.test.ts",
+        "tests/csv-errors.test.ts",
+        "tests/native-csv-error-decoder.test.ts"
     ],
     "exclude": [
         "node_modules",
