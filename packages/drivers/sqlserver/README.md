@@ -65,6 +65,7 @@ Configure its supported limits through `DataSource`:
 pool: {
   min: 0,
   max: 10,
+  acquireTimeoutMs: 30_000,
   idleTimeoutMs: 30_000,
 }
 ```
@@ -75,10 +76,12 @@ wrapper rather than closing the pool. A transaction uses one pooled connection
 until commit or rollback; releasing a wrapper with an active transaction rolls
 it back. `DataSource.close()` closes the shared pool and prevents further use.
 
-The Core `pool.acquireTimeoutMs` option is not currently applied by this
-driver. At the pool's connection limit, additional requests wait according to
-the underlying `mssql` pool behavior. The maximum is per `DataSource`, not
-global across multiple DataSources or application processes.
+`pool.acquireTimeoutMs` is mapped to `mssql`'s
+`pool.acquireTimeoutMillis`. Its default remains the `mssql` default of
+30,000 ms when omitted. `pool.idleTimeoutMs` maps to
+`pool.idleTimeoutMillis` and also defaults to `mssql`'s 30,000 ms when omitted.
+The maximum is per `DataSource`, not global across multiple DataSources or
+application processes.
 
 The package is in progress under phase 8.10. Consult the root
 [`AGENTS.md`](../../../AGENTS.md) for the phase scope and acceptance criteria.

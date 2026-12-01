@@ -91,11 +91,15 @@ function validatePoolConfig(config: DriverConfig): void {
     const max = config.pool?.max ?? 10;
     const min = config.pool?.min ?? 0;
     const idleTimeoutMs = config.pool?.idleTimeoutMs;
+    const acquireTimeoutMs = config.pool?.acquireTimeoutMs;
     if (!Number.isSafeInteger(max) || max < 1) {
         throw new RangeError('SQL Server pool.max must be a positive integer.');
     }
     if (!Number.isSafeInteger(min) || min < 0 || min > max) {
         throw new RangeError('SQL Server pool.min must be a non-negative integer no greater than pool.max.');
+    }
+    if (acquireTimeoutMs !== undefined && !isPositiveInteger(acquireTimeoutMs)) {
+        throw new RangeError('SQL Server pool.acquireTimeoutMs must be a positive integer.');
     }
     if (idleTimeoutMs !== undefined && !isPositiveInteger(idleTimeoutMs)) {
         throw new RangeError('SQL Server pool.idleTimeoutMs must be a positive integer.');
@@ -119,6 +123,9 @@ function createConfig(
         pool: {
             max: config.pool?.max ?? 10,
             min: config.pool?.min ?? 0,
+            ...(config.pool?.acquireTimeoutMs === undefined
+                ? {}
+                : { acquireTimeoutMillis: config.pool.acquireTimeoutMs }),
             ...(config.pool?.idleTimeoutMs === undefined
                 ? {}
                 : { idleTimeoutMillis: config.pool.idleTimeoutMs })

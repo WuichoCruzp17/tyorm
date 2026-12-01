@@ -97,3 +97,40 @@ it('closes the failed pool and preserves the connection error', async () => {
     await expect(driver.connect(config)).rejects.toBe(cause);
     expect(mocks.pool.close).toHaveBeenCalledOnce();
 });
+
+it('maps supported pool acquisition and idle timeouts', async () => {
+    const driver = new SqlServerDriver();
+
+    await driver.connect({
+        ...config,
+        pool: {
+            min: 1,
+            max: 4,
+            acquireTimeoutMs: 2500,
+            idleTimeoutMs: 30_000
+        }
+    });
+
+    expect(ConnectionPool).toHaveBeenCalledWith(expect.objectContaining({
+        pool: {
+            min: 1,
+            max: 4,
+            acquireTimeoutMillis: 2500,
+            idleTimeoutMillis: 30_000
+        }
+    }));
+});
+
+it('rejects invalid pool acquisition and idle timeout values', async () => {
+    const driver = new SqlServerDriver();
+
+    await expect(driver.connect({
+        ...config,
+        pool: { acquireTimeoutMs: 0 }
+    })).rejects.toThrow('pool.acquireTimeoutMs');
+    await expect(driver.connect({
+        ...config,
+        pool: { idleTimeoutMs: -1 }
+    })).rejects.toThrow('pool.idleTimeoutMs');
+    expect(ConnectionPool).not.toHaveBeenCalled();
+});
