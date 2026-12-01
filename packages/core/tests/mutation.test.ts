@@ -32,10 +32,10 @@ describe('resolveMutation', () => {
                 { column: 'status', value: 'draft' }
             ],
             returning: [
-                { column: 'doc_id', alias: 'id' },
-                { column: 'tenant_id', alias: 'tenant' },
-                { column: 'doc_title', alias: 'title' },
-                { column: 'status', alias: 'status' }
+                { column: 'doc_id', alias: 'id', type: 'integer' },
+                { column: 'tenant_id', alias: 'tenant', type: 'integer' },
+                { column: 'doc_title', alias: 'title', type: 'string' },
+                { column: 'status', alias: 'status', type: 'string' }
             ]
         });
     });

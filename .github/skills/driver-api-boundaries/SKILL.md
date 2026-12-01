@@ -17,6 +17,11 @@ code that already runs in the application process.
 
 Before editing, inspect:
 
+- The existing layout of `packages/drivers/postgres`, `packages/drivers/mysql`,
+  and `packages/drivers/sqlite`, including source, tests, configuration, scripts,
+  and package documentation. A new driver should follow the established
+  structure and naming patterns; do not introduce a parallel layout without a
+  demonstrated need.
 - The driver's `src/index.ts`, `package.json` `exports` and `files`, build
   configuration, and generated entry-point declarations.
 - The Core contracts implemented by the driver, including
@@ -69,10 +74,57 @@ as a privileged capability, not as an ordinary data object or a trust boundary.
   runtime member encapsulation, but neither form isolates mutually trusted
   code inside one process.
 
-## 4. Validate the public boundary
+## 4. Validate driver conformance and the public boundary
+
+When adding a driver or making it available through the application API, create
+a capability matrix before implementation. Mark each existing Core capability
+as supported, intentionally unsupported, or engine-specific. Do not assume
+every engine must behave identically, but every advertised capability must
+work through the public contract and every unsupported operation must fail
+explicitly.
+
+At minimum, assess and test:
+
+- Provider registration and `DataSource` startup/close, connection acquisition
+  and release, and pool behavior.
+- SELECT compilation and execution, including bound values, quoted
+  identifiers, predicates, joins/relations, ordering, pagination, grouping,
+  aggregates, and projection behavior supported by Core.
+- INSERT, UPDATE, DELETE, generated and composite keys, affected-row reporting,
+  and `Repository.save` conflict/concurrency behavior where the driver claims
+  support.
+- Transaction connection ownership, isolation options, commit/rollback,
+  concurrent or pending operations, and recovery/release after query errors.
+- Stored procedures through `executeProcedure` and functions through
+  `executeFunction` where supported. Check IN/OUT/INOUT arguments, result sets,
+  affected rows, error propagation, and execution inside a transaction. If the
+  driver cannot preserve a shared contract, reject the operation explicitly
+  rather than dropping outputs or returning partial success.
+- Engine value mappings and precision for nulls, large integers, decimals,
+  dates, booleans, UUIDs, and generated values; document intentional
+  engine-specific differences.
+- Optional and advanced driver configuration, including pool sizing, idle and
+  acquisition timeouts, connection/request timeouts, retries, keepalive, and
+  vendor-specific options. For every option, verify whether it is supported,
+  its effective default, validation, and exact semantics. Do not silently
+  ignore shared Core options or claim that two similarly named timeouts have
+  equivalent behavior across engines.
+- Connection security and configuration, including TLS identity validation,
+  secret handling, and safe defaults. Run real-engine tests only against an
+  independently verified disposable database and a least-privilege test
+  account.
+
+Use compiler unit tests for exact SQL and parameter ordering, plus focused
+integration tests for execution semantics. Reuse shared parity tests where
+possible, while keeping engine-specific expectations explicit. Include a
+consumer/package test for public imports and distribution before declaring a
+new driver complete.
 
 Add focused coverage when a public surface changes:
 
+- Test advanced configuration that affects connection limits, waiting,
+  expiration, retries, or security; document unsupported options and the
+  engine/client-library behavior they leave to defaults.
 - Assert intended package-root exports remain available and selected internal
   symbols are absent.
 - Verify supported package imports work and unsupported deep imports fail
@@ -94,8 +146,12 @@ they change dependencies or an audit is due.
 
 ## 5. Document the result
 
-Update the driver README with its provider usage, intentional public exports,
-advanced capabilities, engine-specific limitations, and package test commands.
+Every new driver package must include its own `README.md`, following the
+existing driver README structure. Document installation and provider
+registration, connection configuration and TLS, intentional public exports,
+supported and unsupported capabilities, engine-specific types or limitations,
+stored-procedure/function support, and package test/integration commands.
+Update an existing driver README when its API or behavior changes.
 Update Core documentation when a shared contract or package boundary changes.
 At phase closure, record commands and pass/fail/skip counts, compatibility
 effects, and residual risks in `AGENTS.md` when they affect the project roadmap.
