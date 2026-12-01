@@ -43,7 +43,7 @@ impl NativeCsvSession {
     // Session initialization
     // --------------------------------------------------------
 
-    #[napi]
+    #[napi(ts_return_type = "Promise<NativeCsvSession>")]
     pub fn open(
         path: String,
         options: Option<NativeCsvReaderOptions>,
@@ -63,7 +63,7 @@ impl NativeCsvSession {
     // Chunk processing
     // --------------------------------------------------------
 
-    #[napi]
+    #[napi(ts_return_type = "Promise<NativeCsvChunk | null>")]
     pub fn next_chunk(&self) -> Result<AsyncTask<NextChunkTask>> {
         let operation = self
             .handle
@@ -80,7 +80,7 @@ impl NativeCsvSession {
     // Metadata
     // --------------------------------------------------------
 
-    #[napi]
+    #[napi(ts_return_type = "Promise<NativeCsvHeaders | null>")]
     pub fn headers(&self) -> Result<AsyncTask<HeadersTask>> {
         let operation = self
             .handle
@@ -93,7 +93,7 @@ impl NativeCsvSession {
         )))
     }
 
-    #[napi]
+    #[napi(ts_return_type = "Promise<NativeCsvSessionStatistics>")]
     pub fn statistics(&self) -> Result<AsyncTask<StatisticsTask>> {
         let operation = self
             .handle
@@ -106,7 +106,7 @@ impl NativeCsvSession {
         )))
     }
 
-    #[napi]
+    #[napi(ts_return_type = "Promise<string>")]
     pub fn state(&self) -> Result<AsyncTask<StateTask>> {
         let operation = self
             .handle
@@ -123,7 +123,7 @@ impl NativeCsvSession {
     // Cancellation
     // --------------------------------------------------------
 
-    #[napi]
+    #[napi(ts_return_type = "Promise<void>")]
     pub fn cancel(&self) -> AsyncTask<CancelSessionTask> {
         // Publish cancellation immediately,
         // before scheduling the worker.
@@ -145,7 +145,7 @@ impl NativeCsvSession {
     // Session lifecycle
     // --------------------------------------------------------
 
-    #[napi]
+    #[napi(ts_return_type = "Promise<void>")]
     pub fn close(&self) -> AsyncTask<CloseSessionTask> {
         // Prevent new reads immediately.
         self.handle.request_close();

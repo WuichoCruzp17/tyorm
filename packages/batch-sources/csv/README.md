@@ -2,7 +2,8 @@
 
 `@tyorm/batch-csv` is a Rust-powered, asynchronous CSV ingestion adapter for Node.js and TypeScript. It reads files incrementally, validates and normalizes records, and delivers bounded logical chunks through NAPI-RS.
 
-**Version:** 0.1.0 (development). The native session API is implemented; the higher-level `CsvSource` facade is planned, not yet available.
+**Version:** 0.1.0 (development). The package publishes an ESM TypeScript facade and the
+native NAPI-RS loader for the current platform build.
 
 ## Documentation
 
@@ -15,10 +16,39 @@ From the TyORM monorepo root, with Node.js, pnpm, Rust and the platform's native
 
 ```powershell
 pnpm install
-pnpm --filter @tyorm/batch-csv build
+pnpm --filter @tyorm/batch-csv build:package
 ```
 
-The recorded benchmark environment uses Node.js v24.22.3 on Windows x64. Other platform builds require validation. This guide assumes workspace consumption, not a published npm release. In a consuming workspace package, declare `"@tyorm/batch-csv": "workspace:*"` in dependencies.
+`build:package` rebuilds the native addon, compiles the TypeScript facade to `dist`, and
+creates the ESM marker required by Node.js. The public package entry is ESM only.
+CommonJS `require('@tyorm/batch-csv')` is intentionally not supported.
+
+The recorded benchmark environment uses Node.js v24.22.3 on Windows x64. Other
+platform builds require validation. In a consuming workspace package, declare
+`"@tyorm/batch-csv": "workspace:*"` in dependencies. For a packed package, install the
+generated `.tgz` with npm or pnpm.
+
+The native binary is packaged with the main package for the platform build in use.
+Cross-platform binary distributions require the corresponding platform artifact and
+optional platform package setup before publication.
+
+## Supported runtime and package matrix
+
+The package is validated with Node.js 24 and ESM imports. Node.js versions earlier
+than 24 are not guaranteed. The public package entry intentionally does not support
+CommonJS `require()`.
+
+| Platform | Status |
+|---|---|
+| Windows x64 (MSVC) | Validated |
+| Windows arm64 / ia32 | Build support not yet validated |
+| Linux x64 / arm64 | Build support not yet validated |
+| macOS x64 / arm64 | Build support not yet validated |
+| WASI | Loader support exists; not validated as a published package |
+
+Release checks do not publish artifacts. The release owner must run
+`pnpm --filter @tyorm/batch-csv release:check`, inspect the generated tarball and
+publish only after cross-platform binary evidence exists.
 
 ## Quick start
 
@@ -31,36 +61,29 @@ id,name,email
 ```
 
 ```ts
-import { NativeCsvSession } from '@tyorm/batch-csv';
+import { CsvSource, CsvEncoding, CsvTrim, CsvErrorPolicy } from '@tyorm/batch-csv';
 
-const session = await NativeCsvSession.open('./customers.csv', {
+await using source = await CsvSource.open('./customers.csv', {
+    encoding: CsvEncoding.Auto,
+    trim: CsvTrim.All,
+    errorPolicy: CsvErrorPolicy.ContinueOnError,
     chunkSize: 1000,
-    encoding: 'Auto',
-    trim: 'All',
-    errorPolicy: 'ContinueOnError',
 });
 
-try {
-    const headers = await session.headers();
-    console.log(headers?.names);
+const headers = await source.headers();
+console.log(headers?.names);
 
-    while (true) {
-        const chunk = await session.nextChunk();
-        if (chunk == null) break;
-
-        for (const record of chunk.records) {
-            if (!record.valid) {
-                console.warn(record.position, record.anomalies);
-                continue;
-            }
-            // Await downstream work before requesting the next chunk.
-            console.log(record.values);
+for await (const chunk of source) {
+    for (const record of chunk.records) {
+        if (!record.valid) {
+            console.warn(record.position, record.anomalies);
+            continue;
         }
+        // Await downstream work before requesting the next chunk.
+        console.log(record.values);
     }
-    console.log(await session.statistics());
-} finally {
-    await session.close();
 }
+console.log(await source.statistics());
 ```
 
 All field values remain strings. Convert IDs, dates, amounts and other domain types in the consumer. Structural validity is not business validity. Do not interpolate CSV values into SQL; use TyORM's parameterized execution layer.
@@ -138,7 +161,40 @@ try {
 }
 ```
 
-Cancellation is cooperative, not an interrupt for blocked OS reads. A cancelled session cannot resume. Close in `finally`, including after EOF or errors. Metadata remains available after close once outstanding guards have cleared. The planned facade will provide `AbortSignal` and `AsyncIterable` integration.
+Cancellation is cooperative, not an interrupt for blocked OS reads. A cancelled
+session cannot resume. Close in `finally`, including after EOF or errors. Metadata
+remains available after close once outstanding guards have cleared.
+
+## Public facade integration contract
+
+The public `CsvSource` API is the application-facing boundary. It provides:
+
+- pull-based `for await` iteration with no implicit prefetch;
+- exclusive iterator ownership while iteration is active;
+- `AbortSignal` propagation through cooperative native cancellation;
+- typed native, option, encoding, record and lifecycle errors;
+- bigint statistics and source state without mapping database writes;
+- explicit or `await using` cleanup, with coalesced close/disposal calls;
+- independent cursors and cancellation scopes across multiple open sources.
+
+Processing is downstream-owned: await database or API work before requesting the
+next chunk. Breaking a `for await` loop or throwing a consumer error releases
+iteration ownership without silently closing the source. `await using` closes the
+source at scope exit. A source that reaches EOF remains open until explicitly
+closed or disposed.
+
+```ts
+await using source = await CsvSource.open('./customers.csv', {
+    chunkSize: 1000,
+    signal,
+});
+
+for await (const chunk of source) {
+    await processDownstreamChunk(chunk);
+}
+
+const statistics = await source.statistics();
+```
 
 ## Error handling
 

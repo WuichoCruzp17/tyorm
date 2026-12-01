@@ -11,13 +11,14 @@ use crate::contracts::{CsvEncoding, CsvHeaders, CsvPosition, CsvReaderOptions, R
 use crate::validation::{CsvAnomalyPolicy, CsvRecordValidator};
 
 use super::header_resolver::CsvHeaderResolver;
+use super::syntax_reader::{StrictSyntaxReader, SyntaxReaderConfig};
 
 use crate::encoding::CsvDecodedReader;
 
 use crate::normalization::CsvNormalizer;
 
 pub struct CsvReader<R: Read> {
-    reader: Reader<CsvDecodedReader<R>>,
+    reader: Reader<StrictSyntaxReader<CsvDecodedReader<R>>>,
     options: CsvReaderOptions,
     headers: Option<CsvHeaders>,
     buffer: StringRecord,
@@ -34,6 +35,21 @@ impl<R: Read> CsvReader<R> {
 
         let decoded_source = CsvDecodedReader::new(source, options.encoding)?;
 
+        let encoding = decoded_source.encoding();
+        let bom_length = decoded_source.bom_length();
+
+        let syntax_source = StrictSyntaxReader::new(
+            decoded_source,
+            SyntaxReaderConfig {
+                delimiter: options.delimiter,
+                quote: options.quote,
+                escape: options.escape,
+                double_quote: options.double_quote,
+                encoding,
+                bom_length,
+            },
+        );
+
         let reader = ReaderBuilder::new()
             .delimiter(options.delimiter)
             .quote(options.quote)
@@ -41,7 +57,7 @@ impl<R: Read> CsvReader<R> {
             .double_quote(options.double_quote)
             .has_headers(false)
             .flexible(true)
-            .from_reader(decoded_source);
+            .from_reader(syntax_source);
 
         let mut instance = Self {
             reader,
@@ -66,9 +82,17 @@ impl<R: Read> CsvReader<R> {
         }
 
         if self.reader.read_record(&mut self.buffer)? {
-            let embedded_line_breaks = Self::count_embedded_line_breaks(&self.buffer);
+            let syntax_position = self.reader.get_mut().take_record_position();
 
-            self.next_line += embedded_line_breaks + 1;
+            let embedded_line_breaks = Self::count_embedded_line_breaks(&self.buffer);
+            if let Some(position) = syntax_position {
+                self.next_line = position
+                    .line_start
+                    .saturating_add(embedded_line_breaks)
+                    .saturating_add(1);
+            } else {
+                self.next_line += embedded_line_breaks + 1;
+            }
 
             let names: Vec<String> = self.buffer.iter().map(str::to_owned).collect();
 
@@ -119,15 +143,22 @@ impl<R: Read> CsvReader<R> {
             reason: "CSV record position is unavailable".to_string(),
         })?;
 
-        let byte_offset = position.byte();
+        let syntax_position = self.reader.get_mut().take_record_position();
 
-        let line_start = self.next_line;
+        let byte_offset = syntax_position
+            .map(|value| value.byte_start)
+            .unwrap_or_else(|| position.byte());
 
         let embedded_line_breaks = Self::count_embedded_line_breaks(&self.buffer);
 
-        let line_end = line_start + embedded_line_breaks;
+        let line_start = syntax_position
+            .map(|value| value.line_start)
+            .unwrap_or(self.next_line);
 
-        self.next_line = line_end + 1;
+        let line_end = syntax_position
+            .map(|value| value.line_end)
+            .unwrap_or(line_start + embedded_line_breaks);
+        self.next_line = line_end.saturating_add(1);
 
         self.records_read += 1;
 
@@ -160,7 +191,29 @@ impl<R: Read> CsvReader<R> {
     fn count_embedded_line_breaks(record: &StringRecord) -> u64 {
         record
             .iter()
-            .map(|field| field.bytes().filter(|byte| *byte == b'\n').count() as u64)
+            .map(|field| {
+                let bytes = field.as_bytes();
+                let mut breaks = 0u64;
+                let mut index = 0;
+
+                while index < bytes.len() {
+                    if bytes[index] == b'\n' {
+                        breaks += 1;
+                        index += 1;
+                    } else if bytes[index] == b'\r' {
+                        breaks += 1;
+                        if bytes.get(index + 1) == Some(&b'\n') {
+                            index += 2;
+                        } else {
+                            index += 1;
+                        }
+                    } else {
+                        index += 1;
+                    }
+                }
+
+                breaks
+            })
             .sum()
     }
 

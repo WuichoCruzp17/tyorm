@@ -2,14 +2,47 @@
     "name": "@tyorm/batch-csv",
     "version": "0.1.0",
     "description": "High-performance CSV ingestion engine for TyORM",
-    "main": "index.js",
-    "types": "index.d.ts",
+    "license": "MIT",
+    "publishConfig": {
+        "access": "public"
+    },
+    "engines": {
+        "node": ">=24"
+    },
+    "main": "./dist/index.js",
+    "module": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "import": "./dist/index.js"
+        }
+    },
+    "files": [
+        "dist",
+        "index.js",
+        "index.d.ts",
+        "*.node",
+        "README.md",
+        "LICENSE",
+        "docs/ARCHITECTURE.md",
+        "docs/BENCHMARKS.md"
+    ],
+    "sideEffects": false,
     "scripts": {
         "build": "napi build --platform --release",
         "build:debug": "napi build --platform",
+        "build:ts": "node scripts/build-ts.mjs",
+        "build:package": "pnpm run clean:dist && pnpm run build && node scripts/build-ts.mjs",
+        "clean:dist": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
         "test": "pnpm run test:rust && pnpm run test:integration",
         "test:rust": "cargo test",
         "test:integration": "vitest run",
+        "test:package": "pnpm run build:package && node scripts/test-packed-consumer.mjs",
+        "test:consolidated": "pnpm run typecheck:ts && pnpm run typecheck:tests && pnpm run test:integration && pnpm run test:rust && pnpm run test:package && pnpm run test:release",
+        "test:facade": "vitest run tests/csv-facade-integration.test.ts",
+        "test:release": "node scripts/release-readiness.mjs",
+        "release:check": "pnpm run test:consolidated && pnpm run test:release",
         "typecheck": "cargo check",
         "lint": "cargo clippy --all-targets -- -D warnings",
         "format": "cargo fmt",
@@ -17,10 +50,14 @@
         "test:stress": "vitest run tests/native-session-stress.test.ts",
         "test:stress:rust": "cargo test --release --test native_stress_test",
         "test:stress:rust:heavy": "cargo test --release --test native_stress_test -- --ignored",
-        "benchmark": "node benchmarks/csv-benchmark.mjs"
+        "benchmark": "node benchmarks/csv-benchmark.mjs",
+        "typecheck:ts": "tsc --project tsconfig.json --noEmit",
+        "typecheck:tests": "tsc --project tsconfig.test.json"
     },
     "devDependencies": {
         "@napi-rs/cli": "^3.11.1",
+        "@types/node": "24",
+        "typescript": "^5.8.0",
         "vitest": "^4.1.12"
     }
 }
