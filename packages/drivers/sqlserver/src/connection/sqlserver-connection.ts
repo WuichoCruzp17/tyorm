@@ -196,7 +196,7 @@ function toSqlServerOutputType({ type, length, precision, scale }: ProcedurePara
             if (!Number.isSafeInteger(decimalScale) || decimalScale < 0 || decimalScale > precision) {
                 throw new TypeError('SQL Server decimal procedure parameter scale must be between 0 and its precision.');
             }
-            return sql.Decimal(precision, decimalScale);
+            return sql.NVarChar(41);
         }
         case 'float':
             return sql.Float();

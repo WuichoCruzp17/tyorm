@@ -14,8 +14,10 @@ import {
     QuerySemanticResolver,
     column,
     eq,
+    avg,
     gte,
     param,
+    sum,
     type SelectQuery
 } from '@tyorm/core';
 import { expect, it } from 'vitest';
@@ -28,6 +30,9 @@ class Staff {
 
     @Column({ type: 'string', name: 'display_name' })
     name!: string;
+
+    @Column({ type: 'decimal', name: 'balance_amount', precision: 38, scale: 18 })
+    balance!: string;
 }
 
 @Entity({ name: 'departments' })
@@ -182,6 +187,36 @@ it('uses COUNT_BIG to avoid SQL Server COUNT integer overflow', () => {
 
     expect(new SqlServerSelectCompiler().compile(resolver().resolve(query))).toEqual({
         sql: 'SELECT COUNT_BIG(*) AS [total] FROM [app].[staff]]records] AS [s]',
+        parameters: []
+    });
+});
+
+it('projects decimal columns and aggregates as exact text', () => {
+    const query: SelectQuery = {
+        kind: 'select',
+        from: { entity: Staff, alias: 's' },
+        selections: [
+            { expression: sum(column('s', 'balance')), alias: 'total' },
+            { expression: avg(column('s', 'balance')), alias: 'average' }
+        ],
+        joins: [],
+        orderBy: [],
+        distinct: false
+    };
+
+    expect(new SqlServerSelectCompiler().compile(resolver().resolve(query))).toEqual({
+        sql: 'SELECT CONVERT(varchar(41), SUM([s].[balance_amount])) AS [total], ' +
+            'CONVERT(varchar(41), AVG([s].[balance_amount])) AS [average] ' +
+            'FROM [app].[staff]]records] AS [s]',
+        parameters: []
+    });
+
+    expect(new SqlServerSelectCompiler().compile(resolver().resolve({
+        ...query,
+        selections: [{ expression: column('s', 'balance') }]
+    }))).toEqual({
+        sql: 'SELECT CONVERT(varchar(41), [s].[balance_amount]) AS [balance_amount] ' +
+            'FROM [app].[staff]]records] AS [s]',
         parameters: []
     });
 });
@@ -417,6 +452,19 @@ it('compiles inserts with returned columns and DEFAULT VALUES', () => {
     })).toEqual({
         sql: 'INSERT INTO [empty_records] DEFAULT VALUES',
         parameters: []
+    });
+});
+
+it('returns decimal mutation values as exact text', () => {
+    expect(new SqlServerSelectCompiler().compileMutation({
+        table: 'ledger',
+        kind: 'insert',
+        values: [{ column: 'amount', value: '12345678901234567890.123456789012345678' }],
+        returning: [{ column: 'amount', alias: 'amount', type: 'decimal' }]
+    })).toEqual({
+        sql: 'INSERT INTO [ledger] ([amount]) ' +
+            'OUTPUT CONVERT(varchar(41), INSERTED.[amount]) AS [amount] VALUES (@p0)',
+        parameters: ['12345678901234567890.123456789012345678']
     });
 });
 

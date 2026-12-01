@@ -43,17 +43,22 @@ implemented. Use a least-privilege account.
 - Real-engine SELECT tests cover owning and inverse `OneToOne` and
   `ManyToMany` joins, composite-key joins with matching rows, and `OneToMany`
   joins. SQL Server returns `bigint` values as strings (including values above
-  JavaScript's safe-integer range), `date`/`datetime` values as `Date`, `bit`
-  values as booleans, UUIDs as strings, and SQL `NULL` as `null`.
+  JavaScript's safe-integer range), compiler-projected `decimal` values as
+  exact strings, `date`/`datetime` values as `Date`, `bit` values as booleans,
+  UUIDs as strings, and SQL `NULL` as `null`. Decimal columns and decimal
+  aggregates are converted to `varchar(41)` in generated SELECTs; mutation
+  `OUTPUT` values use the same exact string representation.
 - `DataSource.executeProcedure` supports IN, typed OUT, and typed INOUT
   parameters. OUT/INOUT descriptors use Core column types; `rows` contains the
   first result set, `resultSets` contains all result sets, and
   `outputParameters` contains values in argument order (with `undefined` at IN
-  positions). Calls inside `DataSource.transaction` use its transaction-bound
-  connection. SQL Server integration tests validate these results and
-  transaction semantics using a temporary procedure and table in `tempdb`;
-  this avoids persistent DDL. Scalar function execution is supported;
-  table-valued functions are not currently mapped.
+  positions). Decimal OUT/INOUT values use a 41-character Unicode string
+  binding so values retain their full precision. Calls inside
+  `DataSource.transaction` use its transaction-bound connection. SQL Server
+  integration tests validate these results and transaction semantics using a
+  temporary procedure and table in `tempdb`; this avoids persistent DDL.
+  Scalar function execution is supported; table-valued functions are not
+  currently mapped.
 - INSERT, UPDATE, DELETE, and `Repository.save` compile to SQL Server
   statements. Real-engine integration tests cover generated identities,
   composite-key saves, updates, deletes, rollback, a rejected CHECK-constraint
@@ -64,10 +69,11 @@ implemented. Use a least-privilege account.
   the integration suite also exercises simultaneous same-key saves through
   two independent `DataSource` pools against a uniquely named persistent test
   table, which is removed after the test. A persistent-table case also checks
-  an ORM metadata default, a nullable value, and a `decimal(18, 4)` write;
-  SQL text conversion verifies the stored decimal scale. Decimal results use
-  the `mssql` driver's JavaScript number mapping; exact values beyond
-  JavaScript number precision are not guaranteed.
+  an ORM metadata default, a nullable value, and exact `decimal(18, 4)` and
+  `decimal(38, 18)` round trips through `save` and `findById`. Direct raw SQL
+  through an acquired connection still uses the `mssql` driver's JavaScript
+  number mapping for decimals; use SQL `CONVERT(varchar(...), value)` when
+  reading high-precision decimals through that advanced API.
 - SQL Server read-only transactions are rejected explicitly.
 
 ## Connection pool

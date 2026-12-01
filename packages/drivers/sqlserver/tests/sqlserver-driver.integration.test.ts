@@ -10,9 +10,11 @@ import {
     OneToMany,
     OneToOne,
     PrimaryKey,
+    avg,
     column,
     eq,
     param,
+    sum,
     type SelectQuery
 } from '@tyorm/core';
 import { randomUUID } from 'node:crypto';
@@ -156,7 +158,10 @@ class PersistentValuesRow {
     id!: number;
 
     @Column({ type: 'decimal', name: 'amount', precision: 18, scale: 4 })
-    amount!: number;
+    amount!: string;
+
+    @Column({ type: 'decimal', name: 'precise_amount', precision: 38, scale: 18 })
+    preciseAmount!: string;
 
     @Column({ type: 'string', name: 'optional_text', nullable: true })
     optionalText!: string | null;
@@ -538,10 +543,16 @@ it('executes temporary procedures with IN, OUT, INOUT, result sets, commit, and 
             });
             await setupConnection.execute({
                 sql: `CREATE PROCEDURE [${procedureName}] ` +
-                    '@input int, @output int OUTPUT, @inout int OUTPUT AS BEGIN ' +
+                    '@input int, @output int OUTPUT, @inout int OUTPUT, ' +
+                    '@precise_amount decimal(38, 18) OUTPUT, ' +
+                    '@precise_inout decimal(38, 18) OUTPUT AS BEGIN ' +
                     "SET NOCOUNT ON; IF @input < 0 THROW 51000, 'synthetic procedure failure', 1; " +
                     'SET @output = @input + 1; ' +
                     'SET @inout = @inout + @input; ' +
+                    "SET @precise_amount = CONVERT(decimal(38, 18), " +
+                    "'12345678901234567890.123456789012345678'); " +
+                    "SET @precise_inout = @precise_inout + CONVERT(decimal(38, 18), " +
+                    "'0.000000000000000001'); " +
                     'SET NOCOUNT OFF; ' +
                     `INSERT INTO [${resultTableName}] (value) VALUES (@input); ` +
                     'SET NOCOUNT ON; ' +
@@ -557,7 +568,13 @@ it('executes temporary procedures with IN, OUT, INOUT, result sets, commit, and 
             args: [
                 input,
                 { mode: 'out', type: { type: 'integer' } },
-                { mode: 'inout', value: 2, type: { type: 'integer' } }
+                { mode: 'inout', value: 2, type: { type: 'integer' } },
+                { mode: 'out', type: { type: 'decimal', precision: 38, scale: 18 } },
+                {
+                    mode: 'inout',
+                    value: '12345678901234567890.123456789012345678',
+                    type: { type: 'decimal', precision: 38, scale: 18 }
+                }
             ]
         });
         const expectProcedureResult = (
@@ -571,7 +588,13 @@ it('executes temporary procedures with IN, OUT, INOUT, result sets, commit, and 
                 [{ input_value: input }],
                 [{ row_count: rowCount }]
             ]);
-            expect(result.outputParameters).toEqual([undefined, input + 1, input + 2]);
+            expect(result.outputParameters).toEqual([
+                undefined,
+                input + 1,
+                input + 2,
+                '12345678901234567890.123456789012345678',
+                '12345678901234567890.123456789012345679'
+            ]);
         };
 
         await expect(executeProcedure(-1)).rejects.toMatchObject({ number: 51000 });
@@ -580,7 +603,13 @@ it('executes temporary procedures with IN, OUT, INOUT, result sets, commit, and 
             args: [
                 -2,
                 { mode: 'out', type: { type: 'integer' } },
-                { mode: 'inout', value: 2, type: { type: 'integer' } }
+                { mode: 'inout', value: 2, type: { type: 'integer' } },
+                { mode: 'out', type: { type: 'decimal', precision: 38, scale: 18 } },
+                {
+                    mode: 'inout',
+                    value: '12345678901234567890.123456789012345678',
+                    type: { type: 'decimal', precision: 38, scale: 18 }
+                }
             ]
         }))).rejects.toMatchObject({
             errors: expect.arrayContaining([expect.objectContaining({ number: 51000 })])
@@ -593,7 +622,13 @@ it('executes temporary procedures with IN, OUT, INOUT, result sets, commit, and 
                 args: [
                     20,
                     { mode: 'out', type: { type: 'integer' } },
-                    { mode: 'inout', value: 2, type: { type: 'integer' } }
+                    { mode: 'inout', value: 2, type: { type: 'integer' } },
+                    { mode: 'out', type: { type: 'decimal', precision: 38, scale: 18 } },
+                    {
+                        mode: 'inout',
+                        value: '12345678901234567890.123456789012345678',
+                        type: { type: 'decimal', precision: 38, scale: 18 }
+                    }
                 ]
             })
         );
@@ -606,7 +641,13 @@ it('executes temporary procedures with IN, OUT, INOUT, result sets, commit, and 
                 args: [
                     30,
                     { mode: 'out', type: { type: 'integer' } },
-                    { mode: 'inout', value: 2, type: { type: 'integer' } }
+                    { mode: 'inout', value: 2, type: { type: 'integer' } },
+                    { mode: 'out', type: { type: 'decimal', precision: 38, scale: 18 } },
+                    {
+                        mode: 'inout',
+                        value: '12345678901234567890.123456789012345678',
+                        type: { type: 'decimal', precision: 38, scale: 18 }
+                    }
                 ]
             });
             expectProcedureResult(result, 30, 3);
@@ -929,6 +970,7 @@ it('persists decimal scale, NULL, and ORM defaults on a persistent test table', 
         await connection.execute({
             sql: `CREATE TABLE ${table} (` +
                 'id int NOT NULL PRIMARY KEY, amount decimal(18, 4) NOT NULL, ' +
+                'precise_amount decimal(38, 18) NOT NULL, ' +
                 'optional_text nvarchar(100) NULL, default_text nvarchar(100) NOT NULL)'
         });
         tableCreated = true;
@@ -941,27 +983,50 @@ it('persists decimal scale, NULL, and ORM defaults on a persistent test table', 
 
         const row = await dataSource.getRepository(PersistentValuesRow).save({
             id: 901002,
-            amount: 123456789.1234,
+            amount: '123456789.1234',
+            preciseAmount: '12345678901234567890.123456789012345678',
             optionalText: null
         });
 
         expect(row).toEqual({
             id: 901002,
-            amount: 123456789.1234,
+            amount: '123456789.1234',
+            preciseAmount: '12345678901234567890.123456789012345678',
             optionalText: null,
             defaultText: 'from-metadata'
         });
 
         const exactValues = await connection.execute({
             sql: `SELECT CONVERT(varchar(40), amount) AS amount_text, ` +
+                'CONVERT(varchar(41), precise_amount) AS precise_amount_text, ' +
                 'optional_text, default_text ' +
                 `FROM ${table} WHERE id = @p0`,
             parameters: [901002]
         });
         expect(exactValues.rows).toEqual([{
             amount_text: '123456789.1234',
+            precise_amount_text: '12345678901234567890.123456789012345678',
             optional_text: null,
             default_text: 'from-metadata'
+        }]);
+        await expect(dataSource.getRepository(PersistentValuesRow).findById(901002))
+            .resolves.toEqual(row);
+        const preciseAmount = column('v', 'preciseAmount');
+        const aggregates = await dataSource.execute({
+            kind: 'select',
+            from: { entity: PersistentValuesRow, alias: 'v' },
+            selections: [
+                { expression: sum(preciseAmount), alias: 'total' },
+                { expression: avg(preciseAmount), alias: 'average' }
+            ],
+            joins: [],
+            where: eq(column('v', 'id'), param('id')),
+            orderBy: [],
+            distinct: false
+        }, { id: 901002 });
+        expect(aggregates.rows).toEqual([{
+            total: '12345678901234567890.123456789012345678',
+            average: '12345678901234567890.123456789012345678'
         }]);
     } finally {
         if (dataSource) await dataSource.close();

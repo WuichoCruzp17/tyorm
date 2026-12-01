@@ -16,7 +16,11 @@ interface Binding {
 interface MutationTarget {
     readonly table: string;
     readonly schema: string | undefined;
-    readonly returning: readonly { readonly column: string; readonly alias: string }[];
+    readonly returning: readonly {
+        readonly column: string;
+        readonly alias: string;
+        readonly type?: ColumnMetadata['type'];
+    }[];
 }
 
 export type ResolvedMutation =
@@ -43,7 +47,11 @@ export function resolveMutation(model: OrmMetadataModel, query: MutationQuery): 
     const target = {
         table: entity.tableName,
         schema: entity.schema,
-        returning: [...columns].map(([alias, column]) => ({ column: column.columnName, alias }))
+        returning: [...columns].map(([alias, column]) => ({
+            column: column.columnName,
+            alias,
+            type: column.type
+        }))
     };
 
     switch (query.kind) {

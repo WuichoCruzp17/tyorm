@@ -118,7 +118,7 @@ it('binds typed OUT and INOUT parameters and returns all procedure result sets',
     mocks.request.query.mockResolvedValueOnce({
         recordset: [{ found: 1 }],
         recordsets: [[{ found: 1 }], [{ count: 1 }]],
-        output: { p1: 9, p2: 12 },
+        output: { p1: 9, p2: '12.34' },
         rowsAffected: [1, 1]
     });
 
@@ -130,20 +130,20 @@ it('binds typed OUT and INOUT parameters and returns all procedure result sets',
             args: [
                 'Ada',
                 { mode: 'out', type: { type: 'integer' } },
-                { mode: 'inout', value: 3, type: { type: 'decimal', precision: 8, scale: 2 } }
+                { mode: 'inout', value: '3.00', type: { type: 'decimal', precision: 8, scale: 2 } }
             ]
         }
     })).resolves.toEqual({
         rows: [{ found: 1 }],
         affectedRows: 2,
         resultSets: [[{ found: 1 }], [{ count: 1 }]],
-        outputParameters: [undefined, 9, 12]
+        outputParameters: [undefined, 9, '12.34']
     });
 
     expect(mocks.request.input).toHaveBeenCalledWith('p0', 'Ada');
     expect(mocks.request.output).toHaveBeenNthCalledWith(1, 'p1', { kind: 'Int' });
     expect(mocks.request.output).toHaveBeenNthCalledWith(
-        2, 'p2', { kind: 'Decimal', precision: 8, scale: 2 }, 3
+        2, 'p2', { kind: 'NVarChar', length: 41 }, '3.00'
     );
     expect(mocks.request.query).toHaveBeenCalledWith(
         'EXEC [dbo].[summarize] @p0, @p1 OUTPUT, @p2 OUTPUT'

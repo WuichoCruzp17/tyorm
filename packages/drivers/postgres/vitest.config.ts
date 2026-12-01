@@ -15,6 +15,9 @@ export default defineConfig(({ mode }) => {
         if (env.MYSQL_TEST_DATABASE) {
             assertSafeTestDatabase(env, 'MYSQL_TEST_DATABASE', 'MYSQL_TEST_USER', ['root']);
         }
+        if (env.SQLSERVER_TEST_DATABASE) {
+            assertSafeTestDatabase(env, 'SQLSERVER_TEST_DATABASE', 'SQLSERVER_TEST_USER', ['sa', 'administrator', 'admin']);
+        }
     }
 
     return {

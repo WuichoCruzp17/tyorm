@@ -103,13 +103,35 @@ export class SqlServerSelectCompiler implements SqlCompiler {
                     return `${expression(node.expression)} ${node.negated ? 'NOT ' : ''}BETWEEN ${expression(node.lower)} AND ${expression(node.upper)}`;
             }
         };
+        const isDecimalExpression = (node: QueryExpression): boolean => {
+            if (node.kind === 'column') {
+                const entity = resolved.aliases.get(node.alias)?.metadata.entity;
+                return entity !== undefined &&
+                    [...entity.primaryKeys, ...entity.columns].some(item =>
+                        item.propertyKey === node.property && item.type === 'decimal'
+                    );
+            }
+            return node.kind === 'aggregate' && node.function !== 'count' &&
+                isDecimalExpression(node.argument);
+        };
 
         const { query } = resolved;
         const root = resolved.aliases.get(query.from.alias)?.metadata.entity;
         if (!root) throw new Error('Unresolved root alias.');
-        const selections = query.selections.map(({ expression: node, alias }) =>
-            expression(node) + (alias === undefined ? '' : ` AS ${quote(alias)}`)
-        );
+        const selections = query.selections.map(({ expression: node, alias }) => {
+            const compiled = expression(node);
+            if (!isDecimalExpression(node)) {
+                return compiled + (alias === undefined ? '' : ` AS ${quote(alias)}`);
+            }
+            const defaultAlias = node.kind === 'column'
+                ? resolved.columns.find(item =>
+                    item.sourceAlias === node.alias && item.property === node.property
+                )?.columnName
+                : undefined;
+            const resultAlias = alias ?? defaultAlias;
+            return `CONVERT(varchar(41), ${compiled})` +
+                (resultAlias === undefined ? '' : ` AS ${quote(resultAlias)}`);
+        });
         const parts = [
             `SELECT ${query.distinct ? 'DISTINCT ' : ''}${selections.join(', ')}`,
             `FROM ${table(root.tableName, query.from.alias, root.schema)}`
@@ -153,7 +175,11 @@ export class SqlServerSelectCompiler implements SqlCompiler {
         const target = qualifiedTable(query.table, query.schema);
         const outputClause = (image: 'INSERTED' | 'DELETED') => {
             const columns = query.returning
-                .map(({ column: name, alias }) => `${image}.${quote(name)} AS ${quote(alias)}`);
+                .map(({ column: name, alias, type }) => {
+                    const value = `${image}.${quote(name)}`;
+                    const projected = type === 'decimal' ? `CONVERT(varchar(41), ${value})` : value;
+                    return `${projected} AS ${quote(alias)}`;
+                });
             return columns.length === 0 ? '' : ` OUTPUT ${columns.join(', ')}`;
         };
         const equality = ({ column: name, value }: { readonly column: string; readonly value: unknown }) =>
