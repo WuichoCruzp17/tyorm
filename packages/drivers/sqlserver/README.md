@@ -101,8 +101,19 @@ it back. `DataSource.close()` closes the shared pool and prevents further use.
 `pool.acquireTimeoutMillis`. Its default remains the `mssql` default of
 30,000 ms when omitted. `pool.idleTimeoutMs` maps to
 `pool.idleTimeoutMillis` and also defaults to `mssql`'s 30,000 ms when omitted.
-The maximum is per `DataSource`, not global across multiple DataSources or
-application processes.
+`pool.max` limits connections per `DataSource`, not globally across multiple
+DataSources or application processes. Real-engine tests verify acquisition
+timeout and pool recovery, retirement after the configured idle period, and
+pool closure while a read is running.
+
+Connection establishment and request execution use separate
+`driverOptions.connectionTimeoutMs` and `driverOptions.requestTimeoutMs`
+settings. Both default to 15,000 ms and must be positive safe integers.
+`connectionTimeoutMs` maps to `mssql`'s connection timeout; `requestTimeoutMs`
+maps to its per-request execution timeout. A timed-out request is cancelled;
+the integration suite verifies that a subsequent request can use the pool.
+`mssql` pool closure waits for active requests and transactions and has no
+timeout, so finish or roll back transactions before closing the `DataSource`.
 
 The package is in progress under phase 8.10. Consult the root
 [`AGENTS.md`](../../../AGENTS.md) for the phase scope and acceptance criteria.
@@ -149,11 +160,15 @@ the test with `$env:NODE_OPTIONS='--use-system-ca'` in PowerShell and set the
 host to a name present in the certificate. The integration suite checks a
 parameterized driver read, `DataSource` SELECTs and relation joins over SQL
 Server catalogs, temporary stored-procedure IN/OUT/INOUT and result handling,
-transaction commit/rollback and procedure errors, and mutations over uniquely
-named global temporary tables in `tempdb`. Those temporary objects are removed
-when the owning pool closes. A separate DDL integration test first verifies
-scoped permissions, then creates uniquely named tables and a trigger in the
-dedicated `tyorm_tests` schema. It verifies SQL Server error 334 for mutations
+transaction commit/rollback and procedure errors, pool acquisition and request
+timeouts with recovery, idle-connection retirement, and pool closure while a
+read is running. A local TCP listener also verifies connection-timeout
+behavior without sending requests to an external host. The suite performs
+mutations over uniquely named global temporary tables in `tempdb`; those
+temporary objects are removed when the owning pool closes. A separate DDL
+integration test first verifies scoped permissions, then creates uniquely
+named tables and a trigger in the dedicated `tyorm_tests` schema. It verifies
+SQL Server error 334 for mutations
 using `OUTPUT` against a table with triggers, drops the objects in `finally`,
 and checks that cleanup removed them. Run it only against the disposable
 `tyorm_test` database with the documented schema grants. The persistent

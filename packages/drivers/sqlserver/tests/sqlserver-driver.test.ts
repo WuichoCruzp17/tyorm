@@ -59,6 +59,9 @@ it('connects with TLS verification enabled by default and closes the pool once',
         database: 'tyorm_test',
         user: 'tyorm_user',
         password: 'secret',
+        connectionTimeout: 15_000,
+        requestTimeout: 15_000,
+        pool: { min: 0, max: 10 },
         options: { encrypt: true, trustServerCertificate: false }
     }));
     expect(await driver.ping()).toBe(true);
@@ -98,11 +101,12 @@ it('closes the failed pool and preserves the connection error', async () => {
     expect(mocks.pool.close).toHaveBeenCalledOnce();
 });
 
-it('maps supported pool acquisition and idle timeouts', async () => {
+it('maps acquisition, idle, connection, and request timeouts independently', async () => {
     const driver = new SqlServerDriver();
 
     await driver.connect({
         ...config,
+        driverOptions: { connectionTimeoutMs: 3500, requestTimeoutMs: 4500 },
         pool: {
             min: 1,
             max: 4,
@@ -117,7 +121,9 @@ it('maps supported pool acquisition and idle timeouts', async () => {
             max: 4,
             acquireTimeoutMillis: 2500,
             idleTimeoutMillis: 30_000
-        }
+        },
+        connectionTimeout: 3500,
+        requestTimeout: 4500
     }));
 });
 
@@ -132,5 +138,13 @@ it('rejects invalid pool acquisition and idle timeout values', async () => {
         ...config,
         pool: { idleTimeoutMs: -1 }
     })).rejects.toThrow('pool.idleTimeoutMs');
+    await expect(driver.connect({
+        ...config,
+        driverOptions: { connectionTimeoutMs: 0 }
+    })).rejects.toThrow('timeouts must be positive integers');
+    await expect(driver.connect({
+        ...config,
+        driverOptions: { requestTimeoutMs: 1.5 }
+    })).rejects.toThrow('timeouts must be positive integers');
     expect(ConnectionPool).not.toHaveBeenCalled();
 });

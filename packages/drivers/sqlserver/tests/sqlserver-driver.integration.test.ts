@@ -18,6 +18,7 @@ import {
     type SelectQuery
 } from '@tyorm/core';
 import { randomUUID } from 'node:crypto';
+import { createServer, type Socket } from 'node:net';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { SqlServerDriver } from '../src/driver/sqlserver-driver';
 import { sqlServerProvider } from '../src/sqlserver-provider';
@@ -335,6 +336,184 @@ it('executes a parameterized read against the isolated test database', async () 
     });
 
     expect(result.rows).toEqual([{ database_name: 'tyorm_test' }]);
+});
+
+it('enforces pool acquisition limits and recovers when the connection is released', async () => {
+    const limitedDriver = new SqlServerDriver();
+    let holder: DatabaseConnection | undefined;
+    let waiter: DatabaseConnection | undefined;
+
+    try {
+        await limitedDriver.connect({
+            ...testConnectionConfig(),
+            pool: { min: 0, max: 1, acquireTimeoutMs: 500, idleTimeoutMs: 60_000 }
+        });
+        holder = await limitedDriver.acquireConnection();
+        waiter = await limitedDriver.acquireConnection();
+        await holder.beginTransaction();
+
+        const startedAt = Date.now();
+        const acquisitionError = await waiter.execute({ sql: 'SELECT 1 AS [unreachable]' })
+            .then(() => undefined, error => error);
+
+        expect(acquisitionError).toBeInstanceOf(Error);
+        expect(Date.now() - startedAt).toBeGreaterThanOrEqual(350);
+        expect(Date.now() - startedAt).toBeLessThan(5000);
+
+        await holder.rollback();
+        const recovered = await waiter.execute({ sql: 'SELECT 1 AS [recovered]' });
+        expect(recovered.rows).toEqual([{ recovered: 1 }]);
+    } finally {
+        if (holder) await holder.release();
+        if (waiter) await waiter.release();
+        await limitedDriver.disconnect();
+    }
+});
+
+it('retires idle connections but preserves transaction-held connections', async () => {
+    const idleDriver = new SqlServerDriver();
+    let idleConnection: DatabaseConnection | undefined;
+
+    try {
+        await idleDriver.connect({
+            ...testConnectionConfig(),
+            pool: { min: 0, max: 1, acquireTimeoutMs: 5000, idleTimeoutMs: 1500 }
+        });
+        idleConnection = await idleDriver.acquireConnection();
+
+        const first = await idleConnection.execute<{ session_id: number; login_time: string }>({
+            sql: 'SELECT @@SPID AS [session_id], ' +
+                'CONVERT(varchar(33), login_time, 126) AS [login_time] ' +
+                'FROM sys.dm_exec_sessions WHERE session_id = @@SPID'
+        });
+        await new Promise<void>(resolve => setTimeout(resolve, 3500));
+        const afterIdle = await idleConnection.execute<{ session_id: number; login_time: string }>({
+            sql: 'SELECT @@SPID AS [session_id], ' +
+                'CONVERT(varchar(33), login_time, 126) AS [login_time] ' +
+                'FROM sys.dm_exec_sessions WHERE session_id = @@SPID'
+        });
+
+        expect(first.rows[0]?.session_id).toBeDefined();
+        expect(afterIdle.rows[0]?.session_id).toBeDefined();
+        expect(afterIdle.rows[0]?.login_time).not.toBe(first.rows[0]?.login_time);
+
+        await idleConnection.beginTransaction();
+        const held = await idleConnection.execute<{ login_time: string }>({
+            sql: 'SELECT CONVERT(varchar(33), login_time, 126) AS [login_time] ' +
+                'FROM sys.dm_exec_sessions WHERE session_id = @@SPID'
+        });
+        await new Promise<void>(resolve => setTimeout(resolve, 3500));
+        const stillHeld = await idleConnection.execute<{ login_time: string }>({
+            sql: 'SELECT CONVERT(varchar(33), login_time, 126) AS [login_time] ' +
+                'FROM sys.dm_exec_sessions WHERE session_id = @@SPID'
+        });
+
+        expect(stillHeld.rows[0]?.login_time).toBe(held.rows[0]?.login_time);
+        await idleConnection.commit();
+    } finally {
+        if (idleConnection) await idleConnection.release();
+        await idleDriver.disconnect();
+    }
+}, 15_000);
+
+it('applies request timeout independently and keeps the pool usable after cancellation', async () => {
+    const timeoutDriver = new SqlServerDriver();
+    let timeoutConnection: DatabaseConnection | undefined;
+
+    try {
+        await timeoutDriver.connect({
+            ...testConnectionConfig(),
+            driverOptions: { requestTimeoutMs: 750 },
+            pool: { min: 0, max: 1, acquireTimeoutMs: 5000 }
+        });
+        timeoutConnection = await timeoutDriver.acquireConnection();
+
+        const startedAt = Date.now();
+        const requestError = await timeoutConnection.execute({
+            sql: "WAITFOR DELAY '00:00:03'; SELECT 1 AS [unreachable]"
+        }).then(() => undefined, error => error);
+
+        expect(requestError).toBeInstanceOf(Error);
+        expect(String(requestError)).toMatch(/timeout/i);
+        expect(Date.now() - startedAt).toBeGreaterThanOrEqual(600);
+        expect(Date.now() - startedAt).toBeLessThan(2500);
+
+        const recovered = await timeoutConnection.execute({ sql: 'SELECT 1 AS [recovered]' });
+        expect(recovered.rows).toEqual([{ recovered: 1 }]);
+    } finally {
+        if (timeoutConnection) await timeoutConnection.release();
+        await timeoutDriver.disconnect();
+    }
+});
+
+it('enforces the connection timeout during a stalled local handshake', async () => {
+    const sockets: Socket[] = [];
+    const server = createServer(socket => sockets.push(socket));
+    const timeoutDriver = new SqlServerDriver();
+
+    await new Promise<void>((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', () => {
+            server.off('error', reject);
+            resolve();
+        });
+    });
+
+    try {
+        const address = server.address();
+        if (!address || typeof address === 'string') {
+            throw new Error('The local timeout test server did not bind to a TCP port.');
+        }
+
+        const startedAt = Date.now();
+        const connectionError = await timeoutDriver.connect({
+            ...testConnectionConfig(),
+            host: '127.0.0.1',
+            port: address.port,
+            driverOptions: {
+                encrypt: false,
+                connectionTimeoutMs: 500,
+                requestTimeoutMs: 5000
+            }
+        }).then(() => undefined, error => error);
+
+        expect(connectionError).toBeInstanceOf(Error);
+        expect(Date.now() - startedAt).toBeGreaterThanOrEqual(350);
+        expect(Date.now() - startedAt).toBeLessThan(5000);
+    } finally {
+        for (const socket of sockets) socket.destroy();
+        await new Promise<void>((resolve, reject) => {
+            server.close(error => error ? reject(error) : resolve());
+        });
+        await timeoutDriver.disconnect();
+    }
+});
+
+it('waits for a running read before closing the pool', async () => {
+    const closingDriver = new SqlServerDriver();
+    let closingConnection: DatabaseConnection | undefined;
+
+    try {
+        await closingDriver.connect({
+            ...testConnectionConfig(),
+            driverOptions: { requestTimeoutMs: 5000 },
+            pool: { min: 1, max: 1 }
+        });
+        closingConnection = await closingDriver.acquireConnection();
+
+        const pendingRead = closingConnection.execute({
+            sql: "WAITFOR DELAY '00:00:01'; SELECT 1 AS [completed]"
+        });
+        await new Promise<void>(resolve => setTimeout(resolve, 300));
+        const closing = closingDriver.disconnect();
+
+        const result = await pendingRead;
+        expect(result.rows).toEqual([{ completed: 1 }]);
+        await closing;
+    } finally {
+        if (closingConnection) await closingConnection.release();
+        await closingDriver.disconnect();
+    }
 });
 
 it('executes a parameterized SELECT with a relation JOIN through DataSource', async () => {
