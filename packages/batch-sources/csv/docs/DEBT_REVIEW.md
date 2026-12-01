@@ -96,9 +96,15 @@ order means an oversized field or record can reach `csv::StringRecord`,
 - `CsvChunkBuilder` rejects individual records that exceed `max_chunk_bytes`;
 - the native DTO arrays and JavaScript conversions add separate memory.
 
-Hard pre-allocation bounds require an incremental parser or a pre-validation
-byte budget at the streaming boundary. It is not sufficient to add a larger
-chunk limit or to rely on post-build anomalies for memory safety.
+Phase 12.3 did not convert existing field/record limits into pre-allocation
+rejections because that would break the public anomaly and `FailFast`
+contracts. The limits remain validation limits after `csv::StringRecord`
+allocation.
+
+Long-duration lifecycle stress reached 1,000 open-close cycles in heavy
+TypeScript stress and 1,000 native close cycles in Rust. It did not establish
+heap allocation trends or process leak freedom. Function-level CPU and heap
+profiling remained outside the available evidence.
 
 ## Stress evidence
 
@@ -114,8 +120,8 @@ chunk limit or to rely on post-build anomalies for memory safety.
    source-position scanner.
 2. Add strict syntax validation with a parser implementation that preserves
    streaming pull behavior.
-3. Add incremental field and record byte limits before `StringRecord`
-   allocation.
+3. Expand byte counters to partial UTF-8 encodings and exact physical source
+   bytes if encoding-preserving offsets become a public guarantee.
 4. Add repeated long-duration memory measurements and function-level CPU/heap
    profiles.
 5. Only then adjust chunk defaults or concurrency defaults.

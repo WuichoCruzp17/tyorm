@@ -11,7 +11,7 @@ use crate::contracts::{CsvEncoding, CsvHeaders, CsvPosition, CsvReaderOptions, R
 use crate::validation::{CsvAnomalyPolicy, CsvRecordValidator};
 
 use super::header_resolver::CsvHeaderResolver;
-use super::syntax_reader::StrictSyntaxReader;
+use super::syntax_reader::{StrictSyntaxReader, SyntaxReaderConfig};
 
 use crate::encoding::CsvDecodedReader;
 
@@ -40,12 +40,14 @@ impl<R: Read> CsvReader<R> {
 
         let syntax_source = StrictSyntaxReader::new(
             decoded_source,
-            options.delimiter,
-            options.quote,
-            options.escape,
-            options.double_quote,
-            encoding,
-            bom_length,
+            SyntaxReaderConfig {
+                delimiter: options.delimiter,
+                quote: options.quote,
+                escape: options.escape,
+                double_quote: options.double_quote,
+                encoding,
+                bom_length,
+            },
         );
 
         let reader = ReaderBuilder::new()

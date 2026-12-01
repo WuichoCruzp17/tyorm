@@ -17,6 +17,15 @@ pub(crate) struct SyntaxRecordPosition {
     pub(crate) byte_start: u64,
 }
 
+pub(crate) struct SyntaxReaderConfig {
+    pub(crate) delimiter: u8,
+    pub(crate) quote: u8,
+    pub(crate) escape: Option<u8>,
+    pub(crate) double_quote: bool,
+    pub(crate) encoding: CsvEncoding,
+    pub(crate) bom_length: usize,
+}
+
 pub(crate) struct StrictSyntaxReader<R: Read> {
     source: R,
     encoding: CsvEncoding,
@@ -42,23 +51,15 @@ pub(crate) struct StrictSyntaxReader<R: Read> {
 }
 
 impl<R: Read> StrictSyntaxReader<R> {
-    pub(crate) fn new(
-        source: R,
-        delimiter: u8,
-        quote: u8,
-        escape: Option<u8>,
-        double_quote: bool,
-        encoding: CsvEncoding,
-        bom_length: usize,
-    ) -> Self {
+    pub(crate) fn new(source: R, config: SyntaxReaderConfig) -> Self {
         Self {
             source,
-            encoding,
-            bom_length,
-            delimiter,
-            quote,
-            escape,
-            double_quote,
+            encoding: config.encoding,
+            bom_length: config.bom_length,
+            delimiter: config.delimiter,
+            quote: config.quote,
+            escape: config.escape,
+            double_quote: config.double_quote,
             field_state: FieldState::Start,
             pending_quote: false,
             escaped: false,
