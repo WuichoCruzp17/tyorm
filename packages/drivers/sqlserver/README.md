@@ -109,4 +109,10 @@ least-privilege account. The guard requires
 `TYORM_RUN_DB_INTEGRATION=1`, and
 `TYORM_TEST_DATABASE_ISOLATED=1`. Configure credentials in an ignored
 `.env.test` file; the confirmation flag does not independently verify
-isolation.
+isolation. The read-only integration smoke test uses the driver's default TLS
+certificate validation. Configure SQL Server with a certificate trusted by
+Node.js whose identity matches the configured host; the test does not bypass
+certificate verification for self-signed certificates. If the CA is installed
+in the Windows system certificate store rather than Node's bundled roots, run
+the test with `$env:NODE_OPTIONS='--use-system-ca'` in PowerShell and set the
+host to a name present in the certificate.
