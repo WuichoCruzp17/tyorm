@@ -1,0 +1,258 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import type {
+    BatchDbExecutor,
+    BatchDbMutationRequest,
+    BatchEntitySchema,
+} from '@tyorm/core';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { executeBatch } from '../typescript/index.js';
+import { BatchConfigurationError } from '../typescript/errors/batch-errors.js';
+
+const temporaryDirectories: string[] = [];
+
+afterEach(async () => {
+    await Promise.all(temporaryDirectories.splice(0).map((directory) =>
+        rm(directory, { recursive: true, force: true })));
+});
+
+async function createCsv(contents: string): Promise<string> {
+    const directory = await mkdtemp(join(tmpdir(), 'tyorm-batch-'));
+    temporaryDirectories.push(directory);
+    const path = join(directory, 'input.csv');
+    await writeFile(path, contents, 'utf8');
+    return path;
+}
+
+const schema: BatchEntitySchema = {
+    entityName: 'User',
+    tableName: 'users',
+    columns: [
+        {
+            propertyName: 'id',
+            columnName: 'user_id',
+            dataType: 'integer',
+            nullable: false,
+            isPrimaryKey: true,
+            isGenerated: false,
+            updatable: false,
+        },
+        {
+            propertyName: 'name',
+            columnName: 'display_name',
+            dataType: 'string',
+            nullable: false,
+            isPrimaryKey: false,
+            isGenerated: false,
+            updatable: true,
+        },
+        {
+            propertyName: 'operation',
+            columnName: 'operation',
+            dataType: 'string',
+            nullable: true,
+            isPrimaryKey: false,
+            isGenerated: false,
+            updatable: true,
+        },
+    ],
+    primaryKeys: ['id'],
+};
+
+describe('executeBatch', () => {
+    it('streams records into Core database and API dispatchers and preserves positions', async () => {
+        const path = await createCsv(
+            'id,name,operation\n1,Alice,INSERT\n2,Bob,API\n3,Cara,UPSERT\n4,,UPSERT\n',
+        );
+        const databaseCalls: BatchDbMutationRequest[] = [];
+        const database: BatchDbExecutor = {
+            async executeBatchMutation(request) {
+                databaseCalls.push(request);
+                return { affectedRows: request.records.length };
+            },
+        };
+        const api = {
+            async executeChunk(chunk: { readonly items: readonly unknown[] }) {
+                return chunk.items.map(() => ({ accepted: true }));
+            },
+        };
+
+        const report = await executeBatch({
+            source: { type: 'csv', path },
+            schema,
+            rules: [
+                {
+                    id: 'insert-new',
+                    condition: { operator: 'equals', field: 'operation', value: 'INSERT' },
+                    action: 'INSERT',
+                },
+                {
+                    id: 'send-api',
+                    condition: { operator: 'equals', field: 'operation', value: 'API' },
+                    action: 'API',
+                },
+                {
+                    id: 'upsert-existing',
+                    condition: { operator: 'equals', field: 'operation', value: 'UPSERT' },
+                    action: 'UPSERT',
+                },
+            ],
+            defaultAction: 'REJECT',
+            chunkSize: 2,
+            concurrency: 2,
+            dispatchers: { database, api },
+        });
+
+        expect(databaseCalls.map((call) => call.action)).toEqual(['INSERT', 'UPSERT']);
+        expect(databaseCalls[0]?.records[0]?.values).toEqual({ name: 'Alice', operation: 'INSERT' });
+        expect(databaseCalls[1]?.records[0]?.key).toEqual({ id: 3 });
+        expect(report.metrics.totalRead).toBe(4);
+        expect(report.metrics.validCount).toBe(3);
+        expect(report.metrics.insertedCount).toBe(1);
+        expect(report.metrics.upsertedCount).toBe(1);
+        expect(report.metrics.apiDispatchedCount).toBe(1);
+        expect(report.metrics.rejectedCount).toBe(1);
+        expect(report.items.find((item) => item.recordIndex === 2)?.sourcePosition.lineStart).toBe(3n);
+        expect(report.items.find((item) => item.recordIndex === 4)?.status).toBe('REJECTED');
+        expect(report.chunks.find((chunk) => chunk.action === 'API')?.result).toEqual([
+            { accepted: true },
+        ]);
+    });
+
+    it('records chunk failures as unknown and continues under CONTINUE_ON_ERROR', async () => {
+        const path = await createCsv(
+            'id,name,operation\n1,Alice,INSERT\n2,Bob,INSERT\n3,Cara,INSERT\n',
+        );
+        let calls = 0;
+        const database: BatchDbExecutor = {
+            async executeBatchMutation(request) {
+                calls += 1;
+                if (calls === 1) {
+                    throw Object.assign(new Error('database unavailable'), { code: 'DB_DOWN' });
+                }
+                return { affectedRows: request.records.length };
+            },
+        };
+
+        const report = await executeBatch({
+            source: { type: 'csv', path },
+            schema,
+            rules: [],
+            defaultAction: 'INSERT',
+            chunkSize: 2,
+            concurrency: 1,
+            errorPolicy: 'CONTINUE_ON_ERROR',
+            dispatchers: { database },
+        });
+
+        expect(calls).toBe(2);
+        expect(report.metrics.unknownCount).toBe(2);
+        expect(report.metrics.insertedCount).toBe(1);
+        expect(report.items.filter((item) => item.status === 'UNKNOWN')).toHaveLength(2);
+        expect(report.errors).toMatchObject([
+            {
+                scope: 'CHUNK',
+                stage: 'DB_EXECUTION',
+                code: 'DB_DOWN',
+                message: 'database unavailable',
+            },
+        ]);
+    });
+
+    it('stops scheduling after a FAIL_FAST error and reports queued work as undispatched', async () => {
+        const path = await createCsv(
+            'id,name,operation\n1,Alice,INSERT\n2,Bob,API\n3,Cara,INSERT\n',
+        );
+        const database: BatchDbExecutor = {
+            async executeBatchMutation() {
+                throw new Error('write rejected');
+            },
+        };
+        const api = {
+            executeChunk: vi.fn(async () => []),
+        };
+
+        const report = await executeBatch({
+            source: { type: 'csv', path },
+            schema,
+            rules: [
+                {
+                    id: 'api-row',
+                    condition: { operator: 'equals', field: 'operation', value: 'API' },
+                    action: 'API',
+                },
+            ],
+            defaultAction: 'INSERT',
+            chunkSize: 2,
+            concurrency: 1,
+            errorPolicy: 'FAIL_FAST',
+            dispatchers: { database, api },
+        });
+
+        expect(api.executeChunk).not.toHaveBeenCalled();
+        expect(report.metrics.unknownCount).toBe(1);
+        expect(report.metrics.undispatchedCount).toBe(1);
+        expect(report.items.map((item) => item.status).sort()).toEqual(['UNDISPATCHED', 'UNKNOWN']);
+    });
+
+    it('cancels cooperatively, waits for started dispatches, and preserves AbortSignal.reason', async () => {
+        const path = await createCsv(
+            'id,name,operation\n1,Alice,INSERT\n2,Bob,INSERT\n3,Cara,INSERT\n',
+        );
+        const controller = new AbortController();
+        const reason = { code: 'USER_STOP' };
+        let markStarted: (() => void) | undefined;
+        let releaseDispatch: (() => void) | undefined;
+        const started = new Promise<void>((resolve) => {
+            markStarted = resolve;
+        });
+        const gate = new Promise<void>((resolve) => {
+            releaseDispatch = resolve;
+        });
+        const database: BatchDbExecutor = {
+            async executeBatchMutation(request) {
+                markStarted?.();
+                await gate;
+                return { affectedRows: request.records.length };
+            },
+        };
+
+        const execution = executeBatch({
+            source: { type: 'csv', path },
+            schema,
+            rules: [],
+            defaultAction: 'INSERT',
+            chunkSize: 1,
+            concurrency: 1,
+            dispatchers: { database },
+            signal: controller.signal,
+        });
+        await started;
+        controller.abort(reason);
+        releaseDispatch?.();
+
+        const report = await execution;
+        expect(report.status).toBe('CANCELLED');
+        expect(report.cancellationReason).toBe(reason);
+        expect(report.metrics.insertedCount).toBe(1);
+        expect(report.metrics.totalRead).toBe(1);
+    });
+
+    it('rejects invalid rule configuration before opening the source', async () => {
+        await expect(executeBatch({
+            source: { type: 'csv', path: 'missing.csv' },
+            schema,
+            rules: [
+                {
+                    id: 'bad-field',
+                    condition: { operator: 'exists', field: 'unknown' },
+                    action: 'INSERT',
+                },
+            ],
+            defaultAction: 'REJECT',
+        })).rejects.toBeInstanceOf(BatchConfigurationError);
+    });
+});

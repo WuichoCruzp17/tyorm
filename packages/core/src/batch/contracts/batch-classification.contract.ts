@@ -9,6 +9,7 @@ export interface ClassifiedBatchItem<T = Record<string, unknown>> {
     readonly payload: T;
     readonly key?: Record<string, unknown>;
     readonly rejectionReason?: string;
+    readonly ruleId?: string;
 }
 
 export interface BatchChunk<T = Record<string, unknown>> {

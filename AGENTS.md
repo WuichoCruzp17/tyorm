@@ -295,7 +295,7 @@ Validación del 20 de noviembre de 2026. Pasaron ambos typecheck, el typecheck d
 13. **Fase 8.8:** validación dinámica de seguridad completada y registrada según la sección 8.8.
 14. **Fase 8.9:** revisión de superficie pública y encapsulación completada según la sección 8.9.
 15. **Fase 8.10:** implementar el driver de SQL Server conforme a las entregas y criterios de la sección 8.10.
-16. **Fase 8.11 (futura, pendiente):** diseñar e implementar el sistema de acciones batch descrito en la sección 8.11. Es independiente del driver SQL Server; no iniciar hasta priorizarla.
+16. **Fase 8.11 (en curso):** implementar y validar el MVP de acciones batch descrito en la sección 8.11. El usuario priorizó su inicio el 1 de diciembre de 2026; es independiente del driver SQL Server.
 
 ### 8.1 Próxima fase — DataSource y repositorios
 
@@ -633,9 +633,9 @@ Cierre de la fase 8.10 como primera versión, 1 de diciembre de 2026. Las valida
 - **Criterio para reabrir:** añadir pruebas unitarias de SQL y pruebas de integración aisladas para INSERT, UPDATE, DELETE y `Repository.save`, incluyendo commit/rollback y confirmación de los valores retornados. Hasta entonces, mantener la limitación explícita en los README y no anunciar compatibilidad con triggers.
 - **Limitación distinta:** el SQL crudo por `DatabaseConnection` conserva la conversión decimal del cliente `mssql` a `number`; para alta precisión se debe usar `CONVERT(varchar(...), value)`. Las rutas ORM verificadas preservan los decimales como texto y esta diferencia permanece documentada, no bloquea el cierre de la primera versión.
 
-### 8.11 Fase futura — Sistema de acciones batch (pendiente)
+### 8.11 Fase en curso — Sistema de acciones batch
 
-**Estado.** Registrada para trabajo futuro; no iniciar en la fase SQL Server ni agregar ahora código o dependencias. Esta fase es independiente de la 8.10.
+**Estado.** Priorizada por el usuario el 1 de diciembre de 2026. El paquete `@tyorm/batch` y su crate Rust están en implementación MVP; no declarar completa la fase hasta terminar pruebas, empaquetado y revisión de dependencias. El plan detallado y los criterios pendientes están en [packages/batch/README.md](./packages/batch/README.md) y [batch_pipeline_architecture.md](./packages/batch/batch_pipeline_architecture.md).
 
 **Objetivo.** Procesar conjuntos grandes de registros —por ejemplo, filas leídas desde CSV— y ejecutar acciones de acuerdo con reglas explícitas del caso de uso. Debe contemplar tanto operaciones centralizadas en una base de datos (inserciones y actualizaciones masivas) como el envío de lotes a una API externa.
 
@@ -668,6 +668,16 @@ Cierre de la fase 8.10 como primera versión, 1 de diciembre de 2026. Las valida
 - Documentar el contrato público, límites configurables, garantías, diferencias entre acciones de base de datos y de API, y ejemplos reproducibles.
 
 **Criterios de aceptación.** Pruebas demuestran selección de acciones por caso, procesamiento acotado de lotes grandes, orden y concurrencia acordados, validación de filas, operaciones masivas parametrizadas, resultados parciales explícitos y manejo seguro de fallos/reintentos. Las pruebas de base de datos usan instancias aisladas y datos sintéticos; los envíos externos se prueban con un transporte controlado. Ninguna integración depende de credenciales reales ni envía datos de prueba a servicios de terceros.
+
+**Avance del 1 de diciembre de 2026 — fase MVP activa.** Se añadió `packages/batch` como crate `tyorm-batch` y paquete `@tyorm/batch`; el motor Rust depende directamente del crate CSV y concentra validación, reglas, clasificación, chunks, control de concurrencia, cancelación cooperativa y resultados. La API TypeScript recibe un `BatchEntitySchema` de Core y usa dispatchers inyectados para Core/API. Se aprobaron las reglas exactas `equals`, `notEquals`, `in`, `notIn`, `exists`, `notExists`, `isEmpty` e `isNotEmpty`; también las semánticas de `CONTINUE_ON_ERROR`, `FAIL_FAST`, AbortSignal, `UNKNOWN` por fallo de chunk y ausencia de retries/atomicidad global/exactly-once. Core ahora expone los contratos batch compartidos.
+
+**Validación conocida y pendientes al registrar este avance.**
+
+- Anteriormente pasaron cinco pruebas unitarias Rust; el addon nativo se compiló en release y el typecheck de TypeScript pasó antes de las últimas modificaciones de métricas y reporte. Esos resultados deben repetirse en el árbol final.
+- El comando combinado que iba a reconstruir el addon y ejecutar `test:typescript` fue interrumpido; no hay resultado confirmable de esa suite. No tratarlo como fallo ni como aprobación.
+- Pendientes: repetir `cargo fmt --check`, `cargo test -p tyorm-batch` y Clippy; rebuild/typecheck/tests/build del paquete; verificar cancelación con dispatch activo, contabilidad `FAIL_FAST`, protocolo y resultado parcial; ejecutar typecheck/tests pertinentes de Core y regresión workspace; revisar tarball/consumidor externo.
+- Cambiaron `Cargo.toml`, `Cargo.lock`, `package.json` y `pnpm-lock.yaml`; `pnpm audit` está pendiente. La regeneración offline informó que el lockfile previo tenía una clave YAML duplicada; inspeccionar el diff generado antes del cierre.
+- No se ejecutó integración real con bases de datos. El MVP no asume atomicidad de trabajo, retries, compensaciones ni exactly-once; los límites de transacción siguen en Core/dispatcher.
 
 ## 9. Comandos de validación
 
