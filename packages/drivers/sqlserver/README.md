@@ -115,4 +115,6 @@ Node.js whose identity matches the configured host; the test does not bypass
 certificate verification for self-signed certificates. If the CA is installed
 in the Windows system certificate store rather than Node's bundled roots, run
 the test with `$env:NODE_OPTIONS='--use-system-ca'` in PowerShell and set the
-host to a name present in the certificate.
+host to a name present in the certificate. The integration suite currently
+checks a parameterized driver read and a `DataSource` SELECT joining
+`sys.all_objects` to `sys.schemas`; it creates or modifies no database objects.
