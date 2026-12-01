@@ -165,6 +165,28 @@ describe('NativeCsvDtoAdapter anomalies', () => {
         });
     });
 
+    it('should reject unknown anomaly codes', () => {
+
+        expect(() => {
+            NativeCsvDtoAdapter.toAnomaly({
+                code: 'UnknownCode',
+                severity: 'Error',
+                message: 'Unknown anomaly',
+            });
+        }).toThrow(CsvProtocolError);
+    });
+
+    it('should reject unknown anomaly severities', () => {
+
+        expect(() => {
+            NativeCsvDtoAdapter.toAnomaly({
+                code: 'MissingColumn',
+                severity: 'UnknownSeverity',
+                message: 'Unknown anomaly',
+            });
+        }).toThrow(CsvProtocolError);
+    });
+
     it('should support anomalies without column indexes', () => {
 
         const anomaly = NativeCsvDtoAdapter.toAnomaly({

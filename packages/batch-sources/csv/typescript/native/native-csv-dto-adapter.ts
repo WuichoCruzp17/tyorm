@@ -1,6 +1,8 @@
 
 import {
     CsvSessionState,
+    CsvAnomalyCode,
+    CsvAnomalySeverity,
     type CsvAnomaly,
     type CsvPosition,
     type CsvRecord,
@@ -73,10 +75,17 @@ export class NativeCsvDtoAdapter {
     ): CsvAnomaly {
 
         return {
-            code: native.code as CsvAnomaly['code'],
+            code: this.requireEnumValue(
+                native.code,
+                Object.values(CsvAnomalyCode),
+                'anomaly.code',
+            ),
 
-            severity:
-                native.severity as CsvAnomaly['severity'],
+            severity: this.requireEnumValue(
+                native.severity,
+                Object.values(CsvAnomalySeverity),
+                'anomaly.severity',
+            ),
 
             message: native.message,
 
@@ -329,6 +338,30 @@ export class NativeCsvDtoAdapter {
         }
 
         return Number(parsed);
+    }
+
+    private static requireEnumValue<T extends string>(
+        value: string,
+        allowedValues: readonly T[],
+        field: string,
+    ): T {
+        const validValue = allowedValues.find(
+            allowedValue => allowedValue === value,
+        );
+
+        if (validValue === undefined) {
+            throw new CsvProtocolError(
+                `Unknown native CSV value for "${field}": ${value}`,
+                {
+                    details: {
+                        field,
+                        reason: 'Unknown enum value',
+                    },
+                },
+            );
+        }
+
+        return validValue;
     }
 
     private static invalidNumericValue(
