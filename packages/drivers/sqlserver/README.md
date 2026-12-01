@@ -56,7 +56,9 @@ implemented. Use a least-privilege account.
   using unique global temporary tables. Returned values use the SQL Server
   `OUTPUT` clause, so tables with enabled triggers are not currently supported
   for these mutations. Assigned-key saves use `MERGE` with `HOLDLOCK`;
-  concurrency on persistent tables still requires integration testing.
+  the integration suite also exercises simultaneous same-key saves through
+  two independent `DataSource` pools against a uniquely named persistent test
+  table, which is removed after the test.
 - SQL Server read-only transactions are rejected explicitly.
 
 ## Connection pool
@@ -119,7 +121,10 @@ after replacing the database-user placeholder. It creates a dedicated schema
 and grants `CREATE TABLE` at database scope while limiting `ALTER` and data
 access to that schema; that schema-level `ALTER` permits table and trigger DDL
 there. The script does not revoke existing permissions. Verify effective
-grants before enabling integrations. The read-only integration smoke
+grants before enabling integrations; use
+[`scripts/inspect-sqlserver-test-permissions.sql`](./scripts/inspect-sqlserver-test-permissions.sql)
+while connected as the test account to inspect its current roles and
+permissions without changing the database. The read-only integration smoke
 test uses the driver's default TLS
 certificate validation. Configure SQL Server with a certificate trusted by
 Node.js whose identity matches the configured host; the test does not bypass
@@ -136,4 +141,6 @@ scoped permissions, then creates uniquely named tables and a trigger in the
 dedicated `tyorm_tests` schema. It verifies SQL Server error 334 for mutations
 using `OUTPUT` against a table with triggers, drops the objects in `finally`,
 and checks that cleanup removed them. Run it only against the disposable
-`tyorm_test` database with the documented schema grants.
+`tyorm_test` database with the documented schema grants. The persistent
+concurrency integration likewise uses a unique table in `tyorm_tests` and
+verifies its removal; neither test requires manually coordinated query windows.

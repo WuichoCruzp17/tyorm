@@ -99,6 +99,7 @@ const persistentTestSchema = 'tyorm_tests';
 const persistentTriggerTableName = `tyorm_trigger_${randomUUID().replaceAll('-', '')}`;
 const persistentAuditTableName = `tyorm_audit_${randomUUID().replaceAll('-', '')}`;
 const persistentTriggerName = `tyorm_trigger_${randomUUID().replaceAll('-', '')}`;
+const persistentConcurrencyTableName = `tyorm_concurrency_${randomUUID().replaceAll('-', '')}`;
 
 @Entity({ name: generatedTableName })
 class GeneratedMutationRow {
@@ -123,6 +124,15 @@ class AssignedMutationRow {
 
 @Entity({ schema: persistentTestSchema, name: persistentTriggerTableName })
 class PersistentTriggerRow {
+    @PrimaryKey({ type: 'integer', name: 'id' })
+    id!: number;
+
+    @Column({ type: 'string', name: 'label' })
+    label!: string;
+}
+
+@Entity({ schema: persistentTestSchema, name: persistentConcurrencyTableName })
+class PersistentConcurrencyRow {
     @PrimaryKey({ type: 'integer', name: 'id' })
     id!: number;
 
@@ -726,4 +736,56 @@ it('executes and cleans up mutations on unique global temporary tables', async (
         ]
     });
     expect(cleanup.rows).toEqual([{ generated_table_id: null, assigned_table_id: null }]);
+});
+
+it('serializes concurrent assigned-key saves on a persistent test table', async () => {
+    if (!connection) throw new Error('SQL Server integration connection was not initialized.');
+
+    const table = `[${persistentTestSchema}].[${persistentConcurrencyTableName}]`;
+    let firstDataSource: DataSource | undefined;
+    let secondDataSource: DataSource | undefined;
+    let tableCreated = false;
+
+    try {
+        await connection.execute({
+            sql: `CREATE TABLE ${table} (id int NOT NULL PRIMARY KEY, label nvarchar(100) NOT NULL)`
+        });
+        tableCreated = true;
+
+        firstDataSource = await DataSource.connect({
+            ...testConnectionConfig(),
+            entities: [PersistentConcurrencyRow],
+            providers: { sqlserver: sqlServerProvider }
+        });
+        secondDataSource = await DataSource.connect({
+            ...testConnectionConfig(),
+            entities: [PersistentConcurrencyRow],
+            providers: { sqlserver: sqlServerProvider }
+        });
+
+        const key = { id: 901001 };
+        const firstRepository = firstDataSource.getRepository(PersistentConcurrencyRow);
+        const secondRepository = secondDataSource.getRepository(PersistentConcurrencyRow);
+        const savedRows = await Promise.all([
+            firstRepository.save({ ...key, label: 'first writer' }),
+            secondRepository.save({ ...key, label: 'second writer' })
+        ]);
+
+        expect(savedRows).toHaveLength(2);
+        expect(savedRows.every(row => row.id === key.id)).toBe(true);
+        await expect(firstRepository.count()).resolves.toBe(1n);
+        const persisted = await firstRepository.findById(key.id);
+        expect(['first writer', 'second writer']).toContain(persisted?.label);
+    } finally {
+        if (secondDataSource) await secondDataSource.close();
+        if (firstDataSource) await firstDataSource.close();
+        if (tableCreated) {
+            await connection.execute({ sql: `DROP TABLE IF EXISTS ${table}` });
+        }
+        const cleanup = await connection.execute({
+            sql: 'SELECT OBJECT_ID(@p0) AS table_id',
+            parameters: [`${persistentTestSchema}.${persistentConcurrencyTableName}`]
+        });
+        expect(cleanup.rows).toEqual([{ table_id: null }]);
+    }
 });
