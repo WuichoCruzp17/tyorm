@@ -32,6 +32,24 @@ The native binary is packaged with the main package for the platform build in us
 Cross-platform binary distributions require the corresponding platform artifact and
 optional platform package setup before publication.
 
+## Supported runtime and package matrix
+
+The package is validated with Node.js 24 and ESM imports. Node.js versions earlier
+than 24 are not guaranteed. The public package entry intentionally does not support
+CommonJS `require()`.
+
+| Platform | Status |
+|---|---|
+| Windows x64 (MSVC) | Validated |
+| Windows arm64 / ia32 | Build support not yet validated |
+| Linux x64 / arm64 | Build support not yet validated |
+| macOS x64 / arm64 | Build support not yet validated |
+| WASI | Loader support exists; not validated as a published package |
+
+Release checks do not publish artifacts. The release owner must run
+`pnpm --filter @tyorm/batch-csv release:check`, inspect the generated tarball and
+publish only after cross-platform binary evidence exists.
+
 ## Quick start
 
 Given `customers.csv`:

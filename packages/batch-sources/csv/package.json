@@ -2,6 +2,13 @@
     "name": "@tyorm/batch-csv",
     "version": "0.1.0",
     "description": "High-performance CSV ingestion engine for TyORM",
+    "license": "MIT",
+    "publishConfig": {
+        "access": "public"
+    },
+    "engines": {
+        "node": ">=24"
+    },
     "main": "./dist/index.js",
     "module": "./dist/index.js",
     "types": "./dist/index.d.ts",
@@ -17,6 +24,7 @@
         "index.d.ts",
         "*.node",
         "README.md",
+        "LICENSE",
         "docs/ARCHITECTURE.md",
         "docs/BENCHMARKS.md"
     ],
@@ -31,8 +39,10 @@
         "test:rust": "cargo test",
         "test:integration": "vitest run",
         "test:package": "pnpm run build:package && node scripts/test-packed-consumer.mjs",
-        "test:consolidated": "pnpm run typecheck:ts && pnpm run typecheck:tests && pnpm run test:integration && pnpm run test:rust && pnpm run test:package",
+        "test:consolidated": "pnpm run typecheck:ts && pnpm run typecheck:tests && pnpm run test:integration && pnpm run test:rust && pnpm run test:package && pnpm run test:release",
         "test:facade": "vitest run tests/csv-facade-integration.test.ts",
+        "test:release": "node scripts/release-readiness.mjs",
+        "release:check": "pnpm run test:consolidated && pnpm run test:release",
         "typecheck": "cargo check",
         "lint": "cargo clippy --all-targets -- -D warnings",
         "format": "cargo fmt",
@@ -42,7 +52,6 @@
         "test:stress:rust:heavy": "cargo test --release --test native_stress_test -- --ignored",
         "benchmark": "node benchmarks/csv-benchmark.mjs",
         "typecheck:ts": "tsc --project tsconfig.json --noEmit",
-        "build:ts": "node scripts/build-ts.mjs",
         "typecheck:tests": "tsc --project tsconfig.test.json"
     },
     "devDependencies": {
