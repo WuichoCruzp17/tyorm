@@ -64,8 +64,8 @@ flowchart TD
 | 10.5.6 | AbortSignal integration | Complete |
 | 10.5.7 | Automatic resource management | Complete, maintainer confirmed |
 | 10.5.8 | Public exports and packaging | Complete |
-| **10.5.9** | **Consolidated unit and integration tests** | **NEXT** |
-| 10.6 | Public facade integration | Pending |
+| 10.5.9 | Consolidated unit and integration tests | Complete |
+| **10.6** | **Public facade integration** | **NEXT** |
 | 11 | Full integration and release readiness | Pending |
 | 12 | Profiling and optimization | Pending |
 

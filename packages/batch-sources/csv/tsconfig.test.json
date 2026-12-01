@@ -22,7 +22,14 @@
         "tests/csv-source-abort.test.ts",
         "tests/csv-resource-management.test.ts",
         "tests/csv-source-disposal.test.ts",
-        "tests/package-packaging.test.ts"
+        "tests/package-packaging.test.ts",
+        "tests/native-binding.test.ts",
+        "tests/native-session.test.ts",
+        "tests/native-session-cancellation.test.ts",
+        "tests/native-session-close.test.ts",
+        "tests/native-session-concurrency.test.ts",
+        "tests/native-session-stress.test.ts",
+        "tests/csv-consolidated.integration.test.ts"
     ],
     "exclude": [
         "node_modules",
