@@ -113,7 +113,14 @@ least-privilege account. The guard requires
 `TYORM_RUN_DB_INTEGRATION=1`, and
 `TYORM_TEST_DATABASE_ISOLATED=1`. Configure credentials in an ignored
 `.env.test` file; the confirmation flag does not independently verify
-isolation. The read-only integration smoke test uses the driver's default TLS
+isolation. For persistent-table DDL tests, an administrator can use
+[`scripts/grant-test-user-permissions.sql`](./scripts/grant-test-user-permissions.sql)
+after replacing the database-user placeholder. It creates a dedicated schema
+and grants `CREATE TABLE` at database scope while limiting `ALTER` and data
+access to that schema; that schema-level `ALTER` permits table and trigger DDL
+there. The script does not revoke existing permissions. Verify effective
+grants before enabling integrations. The read-only integration smoke
+test uses the driver's default TLS
 certificate validation. Configure SQL Server with a certificate trusted by
 Node.js whose identity matches the configured host; the test does not bypass
 certificate verification for self-signed certificates. If the CA is installed
@@ -124,5 +131,9 @@ parameterized driver read, `DataSource` SELECTs and relation joins over SQL
 Server catalogs, temporary stored-procedure IN/OUT/INOUT and result handling,
 transaction commit/rollback and procedure errors, and mutations over uniquely
 named global temporary tables in `tempdb`. Those temporary objects are removed
-when the owning pool closes; the suite does not create or modify persistent
-objects in `tyorm_test`.
+when the owning pool closes. A separate DDL integration test first verifies
+scoped permissions, then creates uniquely named tables and a trigger in the
+dedicated `tyorm_tests` schema. It verifies SQL Server error 334 for mutations
+using `OUTPUT` against a table with triggers, drops the objects in `finally`,
+and checks that cleanup removed them. Run it only against the disposable
+`tyorm_test` database with the documented schema grants.

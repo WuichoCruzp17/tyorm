@@ -95,6 +95,10 @@ class SqlServerIndexColumn {
 const generatedTableName = `##tyorm_${randomUUID().replaceAll('-', '')}_generated`;
 const assignedTableName = `##tyorm_${randomUUID().replaceAll('-', '')}_assigned`;
 const generatedCheckConstraintName = `CK_tyorm_${randomUUID().replaceAll('-', '')}_label`;
+const persistentTestSchema = 'tyorm_tests';
+const persistentTriggerTableName = `tyorm_trigger_${randomUUID().replaceAll('-', '')}`;
+const persistentAuditTableName = `tyorm_audit_${randomUUID().replaceAll('-', '')}`;
+const persistentTriggerName = `tyorm_trigger_${randomUUID().replaceAll('-', '')}`;
 
 @Entity({ name: generatedTableName })
 class GeneratedMutationRow {
@@ -115,6 +119,15 @@ class AssignedMutationRow {
 
     @Column({ type: 'string', name: 'label', nullable: true })
     label!: string | null;
+}
+
+@Entity({ schema: persistentTestSchema, name: persistentTriggerTableName })
+class PersistentTriggerRow {
+    @PrimaryKey({ type: 'integer', name: 'id' })
+    id!: number;
+
+    @Column({ type: 'string', name: 'label' })
+    label!: string;
 }
 
 class TemporaryTableSqlServerDriver extends SqlServerDriver {
@@ -481,6 +494,126 @@ it('executes temporary procedures with IN, OUT, INOUT, result sets, commit, and 
         parameters: [`tempdb..${resultTableName}`]
     });
     expect(cleanup.rows).toEqual([{ result_table_id: null }]);
+});
+
+it('confirms scoped DDL grants and documents OUTPUT behavior with persistent-table triggers', async () => {
+    if (!connection) throw new Error('SQL Server integration connection was not initialized.');
+
+    const permissions = await connection.execute({
+        sql: 'SELECT DB_NAME() AS database_name, USER_NAME() AS database_user, ' +
+            'IS_SRVROLEMEMBER(N\'sysadmin\') AS is_sysadmin, ' +
+            'IS_ROLEMEMBER(N\'db_owner\') AS is_db_owner, ' +
+        'IS_ROLEMEMBER(N\'db_ddladmin\') AS is_db_ddladmin, ' +
+        'IS_ROLEMEMBER(N\'db_securityadmin\') AS is_db_securityadmin, ' +
+        'IS_ROLEMEMBER(N\'db_accessadmin\') AS is_db_accessadmin, ' +
+        'IS_ROLEMEMBER(N\'db_datareader\') AS is_db_datareader, ' +
+        'IS_ROLEMEMBER(N\'db_datawriter\') AS is_db_datawriter, ' +
+            'HAS_PERMS_BY_NAME(DB_NAME(), N\'DATABASE\', N\'CREATE TABLE\') AS can_create_table, ' +
+        'CASE WHEN EXISTS (SELECT 1 FROM sys.database_permissions ' +
+        'WHERE grantee_principal_id = DATABASE_PRINCIPAL_ID(USER_NAME()) ' +
+        'AND state IN (\'G\', \'W\') AND (' +
+        '(class = 0 AND permission_name IN (N\'CONTROL\', N\'ALTER\', ' +
+        'N\'CREATE SCHEMA\', N\'ALTER ANY SCHEMA\', N\'ALTER ANY USER\', ' +
+        'N\'ALTER ANY ROLE\', N\'TAKE OWNERSHIP\')) OR ' +
+        `(class = 3 AND major_id <> SCHEMA_ID(N'${persistentTestSchema}') ` +
+        'AND permission_name IN (N\'CONTROL\', N\'ALTER\', N\'TAKE OWNERSHIP\'))' +
+        ')) THEN 1 ELSE 0 END AS has_broad_permissions, ' +
+            `HAS_PERMS_BY_NAME(N'${persistentTestSchema}', N'SCHEMA', N'ALTER') AS can_alter_schema, ` +
+            `HAS_PERMS_BY_NAME(N'${persistentTestSchema}', N'SCHEMA', N'INSERT') AS can_insert, ` +
+            `HAS_PERMS_BY_NAME(N'${persistentTestSchema}', N'SCHEMA', N'UPDATE') AS can_update, ` +
+            `HAS_PERMS_BY_NAME(N'${persistentTestSchema}', N'SCHEMA', N'DELETE') AS can_delete, ` +
+            `HAS_PERMS_BY_NAME(N'${persistentTestSchema}', N'SCHEMA', N'SELECT') AS can_select`
+    });
+    expect(permissions.rows).toEqual([{
+        database_name: 'tyorm_test',
+        database_user: testConnectionConfig().username,
+        is_sysadmin: 0,
+        is_db_owner: 0,
+        is_db_ddladmin: 0,
+        is_db_securityadmin: 0,
+        is_db_accessadmin: 0,
+        is_db_datareader: 0,
+        is_db_datawriter: 0,
+        can_create_table: 1,
+        has_broad_permissions: 0,
+        can_alter_schema: 1,
+        can_insert: 1,
+        can_update: 1,
+        can_delete: 1,
+        can_select: 1
+    }]);
+
+    const table = `[${persistentTestSchema}].[${persistentTriggerTableName}]`;
+    const auditTable = `[${persistentTestSchema}].[${persistentAuditTableName}]`;
+    const trigger = `[${persistentTestSchema}].[${persistentTriggerName}]`;
+    let dataSource: DataSource | undefined;
+
+    try {
+        await connection.execute({
+            sql: `CREATE TABLE ${table} (id int NOT NULL PRIMARY KEY, label nvarchar(100) NOT NULL)`
+        });
+        await connection.execute({
+            sql: `CREATE TABLE ${auditTable} (row_id int NOT NULL)`
+        });
+        await connection.execute({
+            sql: `CREATE TRIGGER ${trigger} ON ${table} AFTER INSERT, UPDATE, DELETE AS BEGIN ` +
+                'SET NOCOUNT ON; ' +
+                `INSERT INTO ${auditTable} (row_id) SELECT id FROM inserted; END`
+        });
+
+        dataSource = await DataSource.connect({
+            ...testConnectionConfig(),
+            entities: [PersistentTriggerRow],
+            providers: { sqlserver: sqlServerProvider }
+        });
+
+        await connection.execute({
+            sql: `INSERT INTO ${table} (id, label) VALUES (1, @p0)`,
+            parameters: ['seed']
+        });
+        await expect(dataSource.executeMutation({
+            kind: 'insert',
+            entity: PersistentTriggerRow,
+            values: { id: 2, label: 'blocked insert' }
+        })).rejects.toMatchObject({ number: 334 });
+        await expect(dataSource.executeMutation({
+            kind: 'update',
+            entity: PersistentTriggerRow,
+            key: { id: 1 },
+            values: { label: 'blocked update' }
+        })).rejects.toMatchObject({ number: 334 });
+        await expect(dataSource.executeMutation({
+            kind: 'delete',
+            entity: PersistentTriggerRow,
+            key: { id: 1 }
+        })).rejects.toMatchObject({ number: 334 });
+
+        const rows = await connection.execute({
+            sql: `SELECT id, label FROM ${table}`
+        });
+        expect(rows.rows).toEqual([{ id: 1, label: 'seed' }]);
+        const audit = await connection.execute({
+            sql: `SELECT row_id FROM ${auditTable}`
+        });
+        expect(audit.rows).toEqual([{ row_id: 1 }]);
+    } finally {
+        if (dataSource) await dataSource.close();
+        await connection.execute({ sql: `DROP TRIGGER IF EXISTS ${trigger}` });
+        await connection.execute({ sql: `DROP TABLE IF EXISTS ${auditTable}` });
+        await connection.execute({ sql: `DROP TABLE IF EXISTS ${table}` });
+    }
+
+    const cleanup = await connection.execute({
+        sql: 'SELECT name FROM sys.objects ' +
+            'WHERE schema_id = SCHEMA_ID(@p0) AND name IN (@p1, @p2, @p3)',
+        parameters: [
+            persistentTestSchema,
+            persistentTriggerTableName,
+            persistentAuditTableName,
+            persistentTriggerName
+        ]
+    });
+    expect(cleanup.rows).toEqual([]);
 });
 
 it('executes and cleans up mutations on unique global temporary tables', async () => {
