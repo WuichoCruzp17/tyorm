@@ -354,6 +354,21 @@ fn should_track_multiline_crlf_records() {
 }
 
 #[test]
+fn should_track_isolated_cr_line_endings_in_multiline_fields() {
+    let data = concat!("id,description\n", "1,\"First\rSecond\"\n", "2,Normal\n");
+
+    let mut reader = CsvReader::new(data.as_bytes(), CsvReaderOptions::default()).unwrap();
+
+    let first = reader.next_record().unwrap().unwrap();
+    let second = reader.next_record().unwrap().unwrap();
+
+    assert_eq!(first.values[1], "First\rSecond");
+    assert_eq!(first.position.line_start, 2);
+    assert_eq!(first.position.line_end, 3);
+    assert_eq!(second.position.line_start, 4);
+}
+
+#[test]
 fn should_reject_multiline_headers() {
     let data = concat!("id,\"Customer\nName\"\n", "1,Luis\n", "2,Ana\n");
 

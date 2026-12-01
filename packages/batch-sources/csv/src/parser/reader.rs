@@ -67,7 +67,6 @@ impl<R: Read> CsvReader<R> {
 
         if self.reader.read_record(&mut self.buffer)? {
             let embedded_line_breaks = Self::count_embedded_line_breaks(&self.buffer);
-
             self.next_line += embedded_line_breaks + 1;
 
             let names: Vec<String> = self.buffer.iter().map(str::to_owned).collect();
@@ -121,12 +120,11 @@ impl<R: Read> CsvReader<R> {
 
         let byte_offset = position.byte();
 
-        let line_start = self.next_line;
-
         let embedded_line_breaks = Self::count_embedded_line_breaks(&self.buffer);
 
-        let line_end = line_start + embedded_line_breaks;
+        let line_start = self.next_line;
 
+        let line_end = line_start + embedded_line_breaks;
         self.next_line = line_end + 1;
 
         self.records_read += 1;
@@ -160,7 +158,29 @@ impl<R: Read> CsvReader<R> {
     fn count_embedded_line_breaks(record: &StringRecord) -> u64 {
         record
             .iter()
-            .map(|field| field.bytes().filter(|byte| *byte == b'\n').count() as u64)
+            .map(|field| {
+                let bytes = field.as_bytes();
+                let mut breaks = 0u64;
+                let mut index = 0;
+
+                while index < bytes.len() {
+                    if bytes[index] == b'\n' {
+                        breaks += 1;
+                        index += 1;
+                    } else if bytes[index] == b'\r' {
+                        breaks += 1;
+                        if bytes.get(index + 1) == Some(&b'\n') {
+                            index += 2;
+                        } else {
+                            index += 1;
+                        }
+                    } else {
+                        index += 1;
+                    }
+                }
+
+                breaks
+            })
             .sum()
     }
 

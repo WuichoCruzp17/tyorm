@@ -132,6 +132,9 @@ $previousStress = $env:TYORM_HEAVY_STRESS; try { $env:TYORM_HEAVY_STRESS = "1"; 
 
 ## Limitations and next measurements
 
+See [DEBT_REVIEW.md](DEBT_REVIEW.md) for the confirmed technical-debt findings
+covering traceability, strict syntax, allocation limits and profiling evidence.
+
 Three iterations provide an exploratory baseline, not statistical guarantees. Cached reads, synthetic data, garbage collection and warmup affect results. Sampled memory may miss brief peaks and does not establish leak freedom. Event-loop delay uses 10 ms resolution. No SQL, business validation or API calls are included. Future benchmarks should record hardware, commit hash, build flags, cold/warm cache conditions, long-duration memory trends and profiles of native parsing versus DTO conversion. Mermaid charts require a renderer supporting `xychart-beta`; the matrix remains readable without it.
 
 ## Lifecycle latency

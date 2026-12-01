@@ -68,6 +68,9 @@ flowchart TD
 | 10.6 | Public facade integration | Complete |
 | 11 | Full integration and release readiness | Complete |
 | 12 | Profiling and optimization | Complete |
+| 12.1 | Technical debt review | Complete |
+| **12.2** | **Traceability and strict syntax hardening** | **NEXT** |
+| 12.3 | Hard memory limits and long-duration profiling | Pending |
 
 10.5 progress: 7/9 blocks (77.8%). Do not restart completed phases. The earlier native DTO/error/session blocks were also referred to as 10.1–10.3 within phase 10; preserve existing repository numbering if it differs. Existing tests in completed blocks do not eliminate the final cross-layer regression phase.
 
