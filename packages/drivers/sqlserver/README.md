@@ -58,7 +58,11 @@ implemented. Use a least-privilege account.
   for these mutations. Assigned-key saves use `MERGE` with `HOLDLOCK`;
   the integration suite also exercises simultaneous same-key saves through
   two independent `DataSource` pools against a uniquely named persistent test
-  table, which is removed after the test.
+  table, which is removed after the test. A persistent-table case also checks
+  an ORM metadata default, a nullable value, and a `decimal(18, 4)` write;
+  SQL text conversion verifies the stored decimal scale. Decimal results use
+  the `mssql` driver's JavaScript number mapping; exact values beyond
+  JavaScript number precision are not guaranteed.
 - SQL Server read-only transactions are rejected explicitly.
 
 ## Connection pool

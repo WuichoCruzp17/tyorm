@@ -100,6 +100,7 @@ const persistentTriggerTableName = `tyorm_trigger_${randomUUID().replaceAll('-',
 const persistentAuditTableName = `tyorm_audit_${randomUUID().replaceAll('-', '')}`;
 const persistentTriggerName = `tyorm_trigger_${randomUUID().replaceAll('-', '')}`;
 const persistentConcurrencyTableName = `tyorm_concurrency_${randomUUID().replaceAll('-', '')}`;
+const persistentValuesTableName = `tyorm_values_${randomUUID().replaceAll('-', '')}`;
 
 @Entity({ name: generatedTableName })
 class GeneratedMutationRow {
@@ -138,6 +139,21 @@ class PersistentConcurrencyRow {
 
     @Column({ type: 'string', name: 'label' })
     label!: string;
+}
+
+@Entity({ schema: persistentTestSchema, name: persistentValuesTableName })
+class PersistentValuesRow {
+    @PrimaryKey({ type: 'integer', name: 'id' })
+    id!: number;
+
+    @Column({ type: 'decimal', name: 'amount', precision: 18, scale: 4 })
+    amount!: number;
+
+    @Column({ type: 'string', name: 'optional_text', nullable: true })
+    optionalText!: string | null;
+
+    @Column({ type: 'string', name: 'default_text', default: 'from-metadata' })
+    defaultText!: string;
 }
 
 class TemporaryTableSqlServerDriver extends SqlServerDriver {
@@ -785,6 +801,64 @@ it('serializes concurrent assigned-key saves on a persistent test table', async 
         const cleanup = await connection.execute({
             sql: 'SELECT OBJECT_ID(@p0) AS table_id',
             parameters: [`${persistentTestSchema}.${persistentConcurrencyTableName}`]
+        });
+        expect(cleanup.rows).toEqual([{ table_id: null }]);
+    }
+});
+
+it('persists decimal scale, NULL, and ORM defaults on a persistent test table', async () => {
+    if (!connection) throw new Error('SQL Server integration connection was not initialized.');
+
+    const table = `[${persistentTestSchema}].[${persistentValuesTableName}]`;
+    let dataSource: DataSource | undefined;
+    let tableCreated = false;
+
+    try {
+        await connection.execute({
+            sql: `CREATE TABLE ${table} (` +
+                'id int NOT NULL PRIMARY KEY, amount decimal(18, 4) NOT NULL, ' +
+                'optional_text nvarchar(100) NULL, default_text nvarchar(100) NOT NULL)'
+        });
+        tableCreated = true;
+
+        dataSource = await DataSource.connect({
+            ...testConnectionConfig(),
+            entities: [PersistentValuesRow],
+            providers: { sqlserver: sqlServerProvider }
+        });
+
+        const row = await dataSource.getRepository(PersistentValuesRow).save({
+            id: 901002,
+            amount: 123456789.1234,
+            optionalText: null
+        });
+
+        expect(row).toEqual({
+            id: 901002,
+            amount: 123456789.1234,
+            optionalText: null,
+            defaultText: 'from-metadata'
+        });
+
+        const exactValues = await connection.execute({
+            sql: `SELECT CONVERT(varchar(40), amount) AS amount_text, ` +
+                'optional_text, default_text ' +
+                `FROM ${table} WHERE id = @p0`,
+            parameters: [901002]
+        });
+        expect(exactValues.rows).toEqual([{
+            amount_text: '123456789.1234',
+            optional_text: null,
+            default_text: 'from-metadata'
+        }]);
+    } finally {
+        if (dataSource) await dataSource.close();
+        if (tableCreated) {
+            await connection.execute({ sql: `DROP TABLE IF EXISTS ${table}` });
+        }
+        const cleanup = await connection.execute({
+            sql: 'SELECT OBJECT_ID(@p0) AS table_id',
+            parameters: [`${persistentTestSchema}.${persistentValuesTableName}`]
         });
         expect(cleanup.rows).toEqual([{ table_id: null }]);
     }
