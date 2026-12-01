@@ -152,7 +152,6 @@ registration, connection configuration and TLS, intentional public exports,
 supported and unsupported capabilities, engine-specific types or limitations,
 stored-procedure/function support, and package test/integration commands.
 Update an existing driver README when its API or behavior changes.
-
 Update Core documentation when a shared contract or package boundary changes.
 At phase closure, record commands and pass/fail/skip counts, compatibility
 effects, and residual risks in `AGENTS.md` when they affect the project roadmap.
