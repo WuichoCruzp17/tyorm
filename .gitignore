@@ -14,3 +14,9 @@ coverage/
 !.vscode/extensions.json
 
 *.log
+target/
+# Rust
+/target/
+
+# Native Node.js modules
+*.node

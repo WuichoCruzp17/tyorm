@@ -6,8 +6,15 @@ import {
 import { postgresProvider } from '../src';
 import { sqliteProvider } from '../../sqlite/src';
 import { mysqlProvider } from '../../mysql/src';
+import { sqlServerProvider } from '../../sqlserver/src';
+import { randomUUID } from 'node:crypto';
 
-@Entity({ name: 'parity_groups' })
+const tableSuffix = randomUUID().replaceAll('-', '');
+const groupsTable = `##tyorm_${tableSuffix}_parity_groups`;
+const entriesTable = `##tyorm_${tableSuffix}_parity_entries`;
+const generatedTable = `##tyorm_${tableSuffix}_parity_generated`;
+
+@Entity({ name: groupsTable })
 class Group {
     @PrimaryKey({ type: 'integer', name: 'group_id' })
     id!: number;
@@ -16,7 +23,7 @@ class Group {
     name!: string;
 }
 
-@Entity({ name: 'parity_entries' })
+@Entity({ name: entriesTable })
 class Entry {
     @PrimaryKey({ type: 'integer', name: 'owner_id' })
     groupId!: number;
@@ -32,7 +39,7 @@ class Entry {
     group!: Group;
 }
 
-@Entity({ name: 'parity_generated' })
+@Entity({ name: generatedTable })
 class Generated {
     @PrimaryKey({ type: 'integer', name: 'generated_id', generation: 'increment' })
     id!: number;
@@ -41,6 +48,8 @@ class Generated {
 const password = process.env.PGPASSWORD;
 const mysqlDatabase = process.env.MYSQL_TEST_DATABASE;
 const mysqlPassword = process.env.MYSQL_TEST_PASSWORD;
+const sqlServerDatabase = process.env.SQLSERVER_TEST_DATABASE;
+const sqlServerPassword = process.env.SQLSERVER_TEST_PASSWORD ?? process.env.SQLSERVER_PASSWORD;
 const providers = [
     {
         provider: postgresProvider,
@@ -72,6 +81,19 @@ const providers = [
             pool: { max: 1 }
         },
         generatedKey: 'INTEGER AUTO_INCREMENT PRIMARY KEY'
+    },
+    {
+        provider: sqlServerProvider,
+        config: {
+            type: 'sqlserver',
+            host: process.env.SQLSERVER_TEST_HOST ?? 'localhost',
+            port: Number(process.env.SQLSERVER_TEST_PORT ?? 1433),
+            database: sqlServerDatabase ?? '',
+            username: process.env.SQLSERVER_TEST_USER ?? '',
+            ...(sqlServerPassword === undefined ? {} : { password: sqlServerPassword }),
+            pool: { min: 0, max: 1 }
+        },
+        generatedKey: 'INTEGER IDENTITY(1, 1) PRIMARY KEY'
     }
 ] satisfies readonly {
     provider: DriverProvider;
@@ -82,7 +104,10 @@ const providers = [
 const key = { groupId: 1, key: 'shared' };
 
 describe.each(providers)('DataSource contract ($config.type)', ({ provider, config, generatedKey }) => {
-    const contract = it.skipIf(config.type === 'mysql' && !mysqlDatabase);
+    const contract = it.skipIf(
+        (config.type === 'mysql' && !mysqlDatabase) ||
+        (config.type === 'sqlserver' && !sqlServerDatabase)
+    );
 
     async function withSource(run: (source: DataSource) => Promise<void>): Promise<void> {
         const source = await DataSource.connect({
@@ -96,15 +121,34 @@ describe.each(providers)('DataSource contract ($config.type)', ({ provider, conf
                         await connect(options);
                         const connection = await driver.acquireConnection();
                         try {
-                            const temporary = config.type === 'mysql' ? 'TEMPORARY' : 'TEMP';
+                            const quote = (identifier: string) => {
+                                if (config.type === 'sqlserver') {
+                                    return `[${identifier.replaceAll(']', ']]')}]`;
+                                }
+                                if (config.type === 'mysql') {
+                                    return `\`${identifier.replaceAll('`', '``')}\``;
+                                }
+                                return `"${identifier.replaceAll('"', '""')}"`;
+                            };
+                            const temporary = config.type === 'sqlserver'
+                                ? ''
+                                : config.type === 'mysql' ? 'TEMPORARY ' : 'TEMP ';
+                            const textType = config.type === 'sqlserver' ? 'nvarchar(100)' : 'TEXT';
+                            const computedGroupKey = config.type === 'sqlserver'
+                                ? 'group_fk AS (owner_id)'
+                                : 'group_fk INTEGER GENERATED ALWAYS AS (owner_id) STORED';
                             await connection.execute({
-                                sql: `CREATE ${temporary} TABLE parity_groups (group_id INTEGER PRIMARY KEY, group_name TEXT NOT NULL)`
+                                sql: `CREATE ${temporary}TABLE ${quote(groupsTable)} ` +
+                                    `(group_id INTEGER PRIMARY KEY, group_name ${textType} NOT NULL)`
                             });
                             await connection.execute({
-                                sql: `CREATE ${temporary} TABLE parity_entries (owner_id INTEGER NOT NULL, entry_key VARCHAR(50) NOT NULL, label TEXT, group_fk INTEGER GENERATED ALWAYS AS (owner_id) STORED, PRIMARY KEY (owner_id, entry_key))`
+                                sql: `CREATE ${temporary}TABLE ${quote(entriesTable)} ` +
+                                    `(owner_id INTEGER NOT NULL, entry_key VARCHAR(50) NOT NULL, ` +
+                                    `label ${textType}, ${computedGroupKey}, PRIMARY KEY (owner_id, entry_key))`
                             });
                             await connection.execute({
-                                sql: `CREATE ${temporary} TABLE parity_generated (generated_id ${generatedKey})`
+                                sql: `CREATE ${temporary}TABLE ${quote(generatedTable)} ` +
+                                    `(generated_id ${generatedKey})`
                             });
                         } finally {
                             await connection.release();

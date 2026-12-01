@@ -1,6 +1,6 @@
 # TyORM
 
-TyORM is a TypeScript ORM inspired by Java Persistence API (JPA). It combines decorator-based entity metadata with an explicit query API for building parameterized SQL. Use `DataSource` with the PostgreSQL, MySQL, or SQLite provider to query registered entities and write through repositories. Database-independent query semantics, relationship resolution, projections, and transaction orchestration live in Core.
+TyORM is a TypeScript ORM inspired by Java Persistence API (JPA). It combines decorator-based entity metadata with an explicit query API for building parameterized SQL. Use `DataSource` with a database provider to query registered entities and write through repositories. The SQL Server adapter is available with documented limitations, including mutations on tables with enabled triggers. Database-independent query semantics, relationship resolution, projections, and transaction orchestration live in Core.
 
 ## Supported databases
 
@@ -9,16 +9,17 @@ TyORM is a TypeScript ORM inspired by Java Persistence API (JPA). It combines de
 | PostgreSQL | [`@tyorm/postgres`](packages/drivers/postgres) `0.1.0` | `pg` `^8.16.3` in the package manifest, with `8.23.1` resolved by the workspace lockfile.         |
 | MySQL      | [`@tyorm/mysql`](packages/drivers/mysql) `0.1.0`       | `mysql2` `^3.0.0`, with `3.24.6` resolved by the workspace lockfile.                              |
 | SQLite     | [`@tyorm/sqlite`](packages/drivers/sqlite) `0.1.0`     | Built-in `node:sqlite`. The package requires Node.js 22.16+ within the 22.x line, or Node.js 24+. |
+| SQL Server | [`@tyorm/sqlserver`](packages/drivers/sqlserver) `0.1.0` | `mssql` `12.8.1`. The package requires Node.js 22 or later. Mutations on trigger-enabled tables are not supported. |
 
 The TyORM version identifies the adapter package. For PostgreSQL, `pg` has its own version. For SQLite, the SQLite engine version comes from the Node.js runtime and can be checked with `SELECT sqlite_version()`. The workspace validation on Node.js 26.13.0 used SQLite 3.54.0.
 
-PostgreSQL and SQLite support SELECT queries, repository reads and writes, and transactions through `DataSource`. MySQL also supports SELECT queries, repository reads and writes, and transactions.
+PostgreSQL, MySQL, SQLite, and SQL Server support SELECT queries, repository reads and writes, and transactions through `DataSource`. SQL Server has a known limitation for tables with enabled triggers; see its [README](packages/drivers/sqlserver/README.md) for supported capabilities and limitations.
 
 ## Node.js compatibility
 
 The workspace has passed `pnpm typecheck` and `pnpm test` on Node.js 22.16.0, 24.22.3, and 26.13.1. These runs used the default test configuration, which excludes database integration tests.
 
-The `@tyorm/sqlite` package declares `^22.16.0 || >=24.0.0` in its `engines` field because it uses the built-in `node:sqlite` module. The Core, PostgreSQL, and MySQL packages do not currently declare Node.js `engines` ranges; the versions above are the versions verified for the workspace.
+The `@tyorm/sqlite` package declares `^22.16.0 || >=24.0.0` in its `engines` field because it uses the built-in `node:sqlite` module. The `@tyorm/sqlserver` package requires Node.js `>=22`. The Core, PostgreSQL, and MySQL packages do not currently declare Node.js `engines` ranges; the versions above are the versions verified for the workspace.
 
 ## Packages and architecture
 
@@ -28,6 +29,40 @@ The `@tyorm/sqlite` package declares `^22.16.0 || >=24.0.0` in its `engines` fie
 | [`@tyorm/postgres`](packages/drivers/postgres) | The PostgreSQL provider, SELECT and mutation compilation, connection pooling through `pg`, and PostgreSQL transaction and error handling.                                                               |
 | [`@tyorm/mysql`](packages/drivers/mysql)       | The MySQL provider, SELECT and mutation compilation, connection pooling through `mysql2`, and MySQL transaction handling.                                                                               |
 | [`@tyorm/sqlite`](packages/drivers/sqlite)     | The SQLite provider, SELECT and mutation compilation, and transaction management over a single `node:sqlite` connection.                                                                                |
+| [`@tyorm/sqlserver`](packages/drivers/sqlserver) | SQL Server provider and T-SQL SELECT/mutation compiler, with real-engine validation and documented trigger limitations. |
+
+## Connection capacity and pooling
+
+Each `DataSource` owns its own pool or database connection. The limits below
+apply per `DataSource`, not globally to the application, process, or database
+server. Creating multiple DataSources or application processes can therefore
+increase the total number of open database connections.
+
+| Driver | Default capacity per `DataSource` | Pool behavior and supported settings |
+| ------ | --------------------------------- | ------------------------------------ |
+| [PostgreSQL](packages/drivers/postgres/README.md) | Up to 10 pooled connections (`min: 0`) | `pool.max`, `min`, `acquireTimeoutMs`, and `idleTimeoutMs` are applied. A checked-out connection is returned after an operation; transactions hold it until completion. |
+| [MySQL](packages/drivers/mysql/README.md) | Up to 10 pooled connections | `pool.max` and `idleTimeoutMs` are applied (60-second idle timeout by default). `min` and `acquireTimeoutMs` are not currently applied. Transactions hold a checked-out connection until completion. |
+| [SQLite](packages/drivers/sqlite/README.md) | 1 connection | No pool is used. Operations acquire an exclusive lease and are serialized; `pool.*` settings do not apply. |
+| [SQL Server](packages/drivers/sqlserver/README.md) | Up to 10 pooled connections (`min: 0`) | `pool.max`, `min`, `acquireTimeoutMs`, and `idleTimeoutMs` are applied. Transactions use one pooled connection until completion. |
+
+At a pooled driver's connection limit, additional requests wait according to
+that driver's pool behavior. See each driver README for lifecycle details and
+configuration examples. `idleTimeoutMs` controls how long an unused pooled
+connection may remain before the underlying driver retires it; it does not
+time out an active query or a connection held by a transaction. SQLite has no
+idle-pool timeout because it keeps one database handle open until the
+`DataSource` closes.
+
+## SQL Server limitations
+
+The SQL Server adapter is available as an initial version. INSERT, UPDATE,
+DELETE, and `Repository.save` use SQL Server's `OUTPUT` clause without `INTO`;
+SQL Server rejects these mutations with error 334 when the target table has
+enabled triggers. Trigger-enabled tables are therefore not supported for these
+operations. This is documented technical debt, not a silently handled case.
+High-precision decimal values read through an acquired raw `DatabaseConnection`
+also require an explicit `CONVERT(varchar(...), value)` to avoid the `mssql`
+driver's JavaScript-number mapping. See the [SQL Server driver README](packages/drivers/sqlserver/README.md).
 
 ## Package documentation
 
@@ -35,10 +70,11 @@ The `@tyorm/sqlite` package declares `^22.16.0 || >=24.0.0` in its `engines` fie
 - [`@tyorm/postgres`: PostgreSQL configuration and driver development](packages/drivers/postgres/README.md)
 - [`@tyorm/mysql`: MySQL configuration and driver development](packages/drivers/mysql/README.md)
 - [`@tyorm/sqlite`: SQLite configuration and driver development](packages/drivers/sqlite/README.md)
+- [`@tyorm/sqlserver`: SQL Server configuration, capabilities, and limitations](packages/drivers/sqlserver/README.md)
 
 ### Choose and install one driver
 
-Core does not bundle or depend on a database driver. In an application, install `@tyorm/core` and only the adapter for the database you use: `@tyorm/postgres`, `@tyorm/mysql`, or `@tyorm/sqlite`. The application supplies a `providers` map, and `DataSource.connect` invokes only the provider whose key matches `type`. Use a dynamic import in that provider factory to avoid importing unused adapters. TyORM does not auto-discover a driver from `type`; the matching provider must be registered.
+Core does not bundle or depend on a database driver. In an application, install `@tyorm/core` and only the adapter for the database you use: `@tyorm/postgres`, `@tyorm/mysql`, `@tyorm/sqlite`, or `@tyorm/sqlserver`. The application supplies a `providers` map, and `DataSource.connect` invokes only the provider whose key matches `type`. Use a dynamic import in that provider factory to avoid importing unused adapters. TyORM does not auto-discover a driver from `type`; the matching provider must be registered.
 
 For example, a PostgreSQL application registers only its provider:
 
@@ -496,13 +532,13 @@ Inside `db.transaction`, use `scope.executeFunction` to share the transaction's 
 
 ### Call a PostgreSQL procedure with output parameters
 
-Use `executeProcedure` to call an existing procedure. Pass input values in order. Use `{ mode: 'out' }` for each OUT position and `{ mode: 'inout', value: initialValue }` for each INOUT position. TyORM binds the INOUT value, and the returned row contains its updated value under the parameter name. For a signature such as `reporting.refresh_customer(IN customer_id integer, OUT updated_count integer)`, PostgreSQL returns one row with the output column `updated_count`.
+Use `executeProcedure` to call an existing procedure. Pass input values in order. OUT and INOUT arguments declare their logical type with `type`; PostgreSQL returns OUT values in the result row, while drivers that support bound outputs expose `outputParameters` in argument order. For a signature such as `reporting.refresh_customer(IN customer_id integer, OUT updated_count integer)`, PostgreSQL returns one row with the output column `updated_count`.
 
 ```ts
 const { rows: output } = await db.executeProcedure({
   schema: "reporting",
   name: "refresh_customer",
-  args: [1, { mode: "out" }],
+  args: [1, { mode: "out", type: { type: "integer" } }],
 });
 ```
 
