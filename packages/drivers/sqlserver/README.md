@@ -45,14 +45,18 @@ implemented. Use a least-privilege account.
   first result set, `resultSets` contains all result sets, and
   `outputParameters` contains values in argument order (with `undefined` at IN
   positions). Calls inside `DataSource.transaction` use its transaction-bound
-  connection. Real SQL Server integration validation is still pending.
-  Scalar function execution is supported; table-valued functions are not
-  currently mapped.
+  connection. SQL Server integration tests validate these results and
+  transaction semantics using a temporary procedure and table in `tempdb`;
+  this avoids persistent DDL. Scalar function execution is supported;
+  table-valued functions are not currently mapped.
 - INSERT, UPDATE, DELETE, and `Repository.save` compile to SQL Server
-  statements, but real-engine validation is still pending. Returned values use
-  the SQL Server `OUTPUT` clause, so tables with enabled triggers are not
-  currently supported for these mutations. Assigned-key saves use `MERGE` with
-  `HOLDLOCK`; concurrency behavior still requires integration testing.
+  statements. Real-engine integration tests cover generated identities,
+  composite-key saves, updates, deletes, rollback, a rejected CHECK-constraint
+  violation followed by a successful operation, and concurrent same-key saves
+  using unique global temporary tables. Returned values use the SQL Server
+  `OUTPUT` clause, so tables with enabled triggers are not currently supported
+  for these mutations. Assigned-key saves use `MERGE` with `HOLDLOCK`;
+  concurrency on persistent tables still requires integration testing.
 - SQL Server read-only transactions are rejected explicitly.
 
 ## Connection pool
@@ -115,6 +119,10 @@ Node.js whose identity matches the configured host; the test does not bypass
 certificate verification for self-signed certificates. If the CA is installed
 in the Windows system certificate store rather than Node's bundled roots, run
 the test with `$env:NODE_OPTIONS='--use-system-ca'` in PowerShell and set the
-host to a name present in the certificate. The integration suite currently
-checks a parameterized driver read and a `DataSource` SELECT joining
-`sys.all_objects` to `sys.schemas`; it creates or modifies no database objects.
+host to a name present in the certificate. The integration suite checks a
+parameterized driver read, `DataSource` SELECTs and relation joins over SQL
+Server catalogs, temporary stored-procedure IN/OUT/INOUT and result handling,
+transaction commit/rollback and procedure errors, and mutations over uniquely
+named global temporary tables in `tempdb`. Those temporary objects are removed
+when the owning pool closes; the suite does not create or modify persistent
+objects in `tyorm_test`.
