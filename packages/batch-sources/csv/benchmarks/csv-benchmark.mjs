@@ -9,7 +9,12 @@ import {
     stat,
 } from 'node:fs/promises';
 
-import { tmpdir } from 'node:os';
+import {
+    cpus,
+    totalmem,
+    tmpdir,
+} from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
 import { Readable } from 'node:stream';
@@ -125,6 +130,40 @@ if (
 }
 
 const MIB = 1024 * 1024;
+
+function getBenchmarkEnvironment() {
+    const processor = cpus()[0];
+    let commit = 'unknown';
+
+    try {
+        commit = execFileSync(
+            'git',
+            ['rev-parse', '--short=12', 'HEAD'],
+            {
+                cwd: process.cwd(),
+                encoding: 'utf8',
+            },
+        ).trim();
+    } catch {
+        commit = 'unavailable';
+    }
+
+    return {
+        commit,
+        cpu:
+            processor?.model
+            ?? 'unknown',
+        logicalProcessors:
+            cpus().length,
+        memoryMiB:
+            Number(
+                (totalmem() / MIB).toFixed(2),
+            ),
+        nodeVersion: process.version,
+        platform: process.platform,
+        architecture: process.arch,
+    };
+}
 
 // ============================================================
 // Fixture generation
@@ -566,11 +605,7 @@ async function main() {
             fileSizeMiB:
                 (fileBytes / MIB).toFixed(2),
 
-            nodeVersion: process.version,
-
-            platform: process.platform,
-
-            architecture: process.arch,
+            ...getBenchmarkEnvironment(),
 
             threadPoolSize:
                 process.env.UV_THREADPOOL_SIZE

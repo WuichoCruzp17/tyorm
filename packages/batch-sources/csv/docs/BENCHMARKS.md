@@ -2,6 +2,24 @@
 
 [Back to README](../README.md) · [Architecture](ARCHITECTURE.md)
 
+## Fresh profiling baseline — November 30, 2026
+
+The benchmark script was rerun on commit `59f021520882` with Node.js
+`v24.22.3`, Windows x64, four libuv workers and an AMD Ryzen 5 2600.
+
+| Configuration | Average rows/s | Average ms | Average MiB/s | Peak RSS MiB | Iteration P99 range |
+|---|---:|---:|---:|---:|---:|
+| 100,000 rows, chunk 1,000, 1 session | 146,672 | 684.526 | 10.009 | 82.422 | 16.507–18.252 ms |
+| 1,000,000 rows, chunk 5,000, 1 session | 192,698 | 5,192.405 | 13.885 | 165.363 | 30.327–41.779 ms |
+
+The million-row run remained close to the historical 202,151 rows/s baseline.
+The smaller 100k run was lower than its historical run, so it is not evidence
+of a regression by itself: cache, system load and hardware are not identical.
+No motor change is justified by this comparison alone.
+
+The heavy Rust million-row stress test passed in 1.71 seconds. Regular and
+heavy TypeScript stress suites also passed.
+
 ## Baseline — November 30, 2026
 
 Source: supplied console transcript of 15 benchmark invocations (45 measured iterations). Values below are recalculated from the original iteration rows, not estimates from charts. Environment: Node.js v24.22.3, Windows x64, native release benchmark workflow; CPU, RAM and storage specifications were not recorded. Each invocation uses one warmup and three measured iterations. Synthetic six-column CSV files contain 100,000 records (6.82 MiB) or one million records (72.06 MiB). Concurrent sessions read the same file independently.
