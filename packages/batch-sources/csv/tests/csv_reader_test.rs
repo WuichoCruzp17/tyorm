@@ -170,6 +170,46 @@ fn should_track_record_positions() {
 }
 
 #[test]
+fn should_track_blank_line_positions() {
+    let data = "id,name\n\n1,Luis\n";
+
+    let mut reader = CsvReader::new(data.as_bytes(), CsvReaderOptions::default()).unwrap();
+
+    let record = reader.next_record().unwrap().unwrap();
+
+    assert_eq!(record.position.line_start, 3);
+    assert_eq!(record.position.line_end, 3);
+    assert_eq!(record.position.byte_offset, 9);
+}
+
+#[test]
+fn should_reject_unclosed_quoted_field() {
+    let data = "id,name\n1,\"Luis\n";
+
+    let mut reader = CsvReader::new(data.as_bytes(), CsvReaderOptions::default()).unwrap();
+
+    assert!(matches!(reader.next_record(), Err(CsvError::Parser(_)),));
+}
+
+#[test]
+fn should_reject_quote_in_unquoted_field() {
+    let data = "id,name\n1,Lu\"is\n";
+    assert!(matches!(
+        CsvReader::new(data.as_bytes(), CsvReaderOptions::default()),
+        Err(CsvError::Parser(_)),
+    ));
+}
+
+#[test]
+fn should_reject_characters_after_closing_quote() {
+    let data = "id,name\n1,\"Luis\"suffix\n";
+    assert!(matches!(
+        CsvReader::new(data.as_bytes(), CsvReaderOptions::default()),
+        Err(CsvError::Parser(_)),
+    ));
+}
+
+#[test]
 fn should_track_multiline_records() {
     let data = concat!(
         "id,description\n",

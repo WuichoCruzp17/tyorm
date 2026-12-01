@@ -62,7 +62,8 @@ The manual line counter now handles:
 
 Two remaining cases were confirmed:
 
-- a blank physical line between records may not advance `line_start`;
+- blank physical lines are tracked by the strict syntax reader and covered by
+  a reader regression test;
 - the byte offset is a decoded-stream offset, not an original encoded-file
   offset.
 
@@ -72,19 +73,17 @@ adopted.
 
 ### Strict syntax
 
-An unclosed quoted field at EOF is accepted by the current `csv` reader and
-does not produce `CsvAnomalyCode::MalformedRecord`. This is a confirmed syntax
-validation gap.
+The strict syntax reader now rejects unclosed quotes, quotes in unquoted fields
+and characters after a closing quote. It preserves doubled quotes and configured
+escape characters.
 
-No strict parser replacement was introduced in this phase. Implementing strict
-syntax requires access to raw decoded record bytes or a compatible streaming
-syntax state machine, followed by deterministic tests for:
+The strict syntax reader preserves streaming pull behavior and tests doubled
+quotes and configured escape characters. It remains a structural validator:
+business classification and entity mapping are not performed.
 
-- unclosed quotes;
-- invalid characters after closing quotes;
-- escaped and doubled quotes;
-- quote boundaries;
-- EOF and partial reads.
+The deferred strict-syntax work is reduced to parser edge coverage and
+compatibility review, including malformed quote boundaries across unusual
+terminators and partial reads.
 
 ### Memory limits
 
