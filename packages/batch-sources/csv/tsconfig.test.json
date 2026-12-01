@@ -29,7 +29,8 @@
         "tests/native-session-close.test.ts",
         "tests/native-session-concurrency.test.ts",
         "tests/native-session-stress.test.ts",
-        "tests/csv-consolidated.integration.test.ts"
+        "tests/csv-consolidated.integration.test.ts",
+        "tests/csv-facade-integration.test.ts"
     ],
     "exclude": [
         "node_modules",

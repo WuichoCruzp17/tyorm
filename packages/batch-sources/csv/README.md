@@ -143,7 +143,40 @@ try {
 }
 ```
 
-Cancellation is cooperative, not an interrupt for blocked OS reads. A cancelled session cannot resume. Close in `finally`, including after EOF or errors. Metadata remains available after close once outstanding guards have cleared. The planned facade will provide `AbortSignal` and `AsyncIterable` integration.
+Cancellation is cooperative, not an interrupt for blocked OS reads. A cancelled
+session cannot resume. Close in `finally`, including after EOF or errors. Metadata
+remains available after close once outstanding guards have cleared.
+
+## Public facade integration contract
+
+The public `CsvSource` API is the application-facing boundary. It provides:
+
+- pull-based `for await` iteration with no implicit prefetch;
+- exclusive iterator ownership while iteration is active;
+- `AbortSignal` propagation through cooperative native cancellation;
+- typed native, option, encoding, record and lifecycle errors;
+- bigint statistics and source state without mapping database writes;
+- explicit or `await using` cleanup, with coalesced close/disposal calls;
+- independent cursors and cancellation scopes across multiple open sources.
+
+Processing is downstream-owned: await database or API work before requesting the
+next chunk. Breaking a `for await` loop or throwing a consumer error releases
+iteration ownership without silently closing the source. `await using` closes the
+source at scope exit. A source that reaches EOF remains open until explicitly
+closed or disposed.
+
+```ts
+await using source = await CsvSource.open('./customers.csv', {
+    chunkSize: 1000,
+    signal,
+});
+
+for await (const chunk of source) {
+    await processDownstreamChunk(chunk);
+}
+
+const statistics = await source.statistics();
+```
 
 ## Error handling
 
