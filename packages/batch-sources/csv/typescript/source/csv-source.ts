@@ -25,6 +25,7 @@ import {
 import {
     NativeCsvSession,
     NativeCsvDtoAdapter,
+    type NativeCsvSessionInstance,
     type NativeCsvReaderOptions,
 } from '../native/index.js';
 
@@ -51,7 +52,7 @@ import {
 export class CsvSource
     implements AsyncIterable<CsvChunk>, AsyncDisposable {
 
-    private readonly session: NativeCsvSession;
+    private readonly session: NativeCsvSessionInstance;
 
     private iterationOwner: symbol | undefined;
 
@@ -64,7 +65,7 @@ export class CsvSource
     private closeRequested = false;
 
     private constructor(
-        session: NativeCsvSession,
+        session: NativeCsvSessionInstance,
     ) {
 
         this.session = session;
