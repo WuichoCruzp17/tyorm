@@ -64,8 +64,12 @@ implemented. Use a least-privilege account.
   composite-key saves, updates, deletes, rollback, a rejected CHECK-constraint
   violation followed by a successful operation, and concurrent same-key saves
   using unique global temporary tables. Returned values use the SQL Server
-  `OUTPUT` clause, so tables with enabled triggers are not currently supported
-  for these mutations. Assigned-key saves use `MERGE` with `HOLDLOCK`;
+  `OUTPUT` clause without `INTO`. SQL Server rejects these mutations with
+  error 334 when the target table has enabled triggers; INSERT, UPDATE, DELETE,
+  and `Repository.save` are therefore unsupported on those tables. The
+  integration test verifies the rejection and that existing data remains
+  unchanged. No trigger-compatible fallback is implemented. Assigned-key
+  saves use `MERGE` with `HOLDLOCK`;
   the integration suite also exercises simultaneous same-key saves through
   two independent `DataSource` pools against a uniquely named persistent test
   table, which is removed after the test. A persistent-table case also checks
@@ -115,8 +119,10 @@ the integration suite verifies that a subsequent request can use the pool.
 `mssql` pool closure waits for active requests and transactions and has no
 timeout, so finish or roll back transactions before closing the `DataSource`.
 
-The package is in progress under phase 8.10. Consult the root
-[`AGENTS.md`](../../../AGENTS.md) for the phase scope and acceptance criteria.
+The SQL Server adapter is available as an initial version. Phase 8.10 is
+closed with trigger-safe mutations tracked as technical debt; consult the root
+[`AGENTS.md`](../../../AGENTS.md) for the validation record and follow-up
+scope.
 The package root exports `sqlServerProvider`, `SqlServerDriver`, and
 `SqlServerSelectCompiler`; use the provider for normal application setup.
 Direct driver construction and acquired `DatabaseConnection` objects are
