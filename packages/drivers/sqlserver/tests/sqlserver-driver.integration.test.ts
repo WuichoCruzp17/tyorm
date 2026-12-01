@@ -8,6 +8,7 @@ import {
     ManyToMany,
     ManyToOne,
     OneToMany,
+    OneToOne,
     PrimaryKey,
     column,
     eq,
@@ -101,6 +102,14 @@ const persistentAuditTableName = `tyorm_audit_${randomUUID().replaceAll('-', '')
 const persistentTriggerName = `tyorm_trigger_${randomUUID().replaceAll('-', '')}`;
 const persistentConcurrencyTableName = `tyorm_concurrency_${randomUUID().replaceAll('-', '')}`;
 const persistentValuesTableName = `tyorm_values_${randomUUID().replaceAll('-', '')}`;
+const typedValuesTableName = `##tyorm_${randomUUID().replaceAll('-', '')}_typed_values`;
+const oneToOneAccountsTableName = `##tyorm_${randomUUID().replaceAll('-', '')}_accounts`;
+const oneToOneProfilesTableName = `##tyorm_${randomUUID().replaceAll('-', '')}_profiles`;
+const relationUsersTableName = `##tyorm_${randomUUID().replaceAll('-', '')}_users`;
+const relationRolesTableName = `##tyorm_${randomUUID().replaceAll('-', '')}_roles`;
+const relationMembershipsTableName = `##tyorm_${randomUUID().replaceAll('-', '')}_memberships`;
+const compositeSourcesTableName = `##tyorm_${randomUUID().replaceAll('-', '')}_sources`;
+const compositeTargetsTableName = `##tyorm_${randomUUID().replaceAll('-', '')}_targets`;
 
 @Entity({ name: generatedTableName })
 class GeneratedMutationRow {
@@ -154,6 +163,109 @@ class PersistentValuesRow {
 
     @Column({ type: 'string', name: 'default_text', default: 'from-metadata' })
     defaultText!: string;
+}
+
+@Entity({ name: typedValuesTableName })
+class SqlServerTypedValueRow {
+    @PrimaryKey({ type: 'integer', name: 'id' })
+    id!: number;
+
+    @Column({ type: 'bigint', name: 'big_value' })
+    bigValue!: string;
+
+    @Column({ type: 'date', name: 'date_value' })
+    dateValue!: Date;
+
+    @Column({ type: 'datetime', name: 'datetime_value' })
+    datetimeValue!: Date;
+
+    @Column({ type: 'boolean', name: 'enabled' })
+    enabled!: boolean;
+
+    @Column({ type: 'uuid', name: 'correlation_id' })
+    correlationId!: string;
+
+    @Column({ type: 'date', name: 'optional_date', nullable: true })
+    optionalDate!: Date | null;
+}
+
+@Entity({ name: oneToOneAccountsTableName })
+class SqlServerOneToOneAccount {
+    @PrimaryKey({ type: 'integer', name: 'account_id' })
+    accountId!: number;
+
+    @OneToOne(() => SqlServerOneToOneProfile, 'account')
+    @JoinColumn({ name: 'profile_id', referencedColumnName: 'profile_id' })
+    profile!: SqlServerOneToOneProfile;
+}
+
+@Entity({ name: oneToOneProfilesTableName })
+class SqlServerOneToOneProfile {
+    @PrimaryKey({ type: 'integer', name: 'profile_id' })
+    profileId!: number;
+
+    @Column({ type: 'string', name: 'display_name' })
+    displayName!: string;
+
+    @OneToOne(() => SqlServerOneToOneAccount, 'profile')
+    account!: SqlServerOneToOneAccount;
+}
+
+@Entity({ name: relationUsersTableName })
+class SqlServerRelationUser {
+    @PrimaryKey({ type: 'integer', name: 'user_id' })
+    userId!: number;
+
+    @Column({ type: 'string', name: 'user_name' })
+    userName!: string;
+
+    @ManyToMany(() => SqlServerRelationRole, 'users')
+    @JoinTable({
+        name: relationMembershipsTableName,
+        joinColumns: [{ name: 'user_id', referencedColumnName: 'user_id' }],
+        inverseJoinColumns: [{ name: 'role_id', referencedColumnName: 'role_id' }]
+    })
+    roles!: SqlServerRelationRole[];
+}
+
+@Entity({ name: relationRolesTableName })
+class SqlServerRelationRole {
+    @PrimaryKey({ type: 'integer', name: 'role_id' })
+    roleId!: number;
+
+    @Column({ type: 'string', name: 'role_name' })
+    roleName!: string;
+
+    @ManyToMany(() => SqlServerRelationUser, 'roles')
+    users!: SqlServerRelationUser[];
+}
+
+@Entity({ name: compositeTargetsTableName })
+class SqlServerCompositeTarget {
+    @PrimaryKey({ type: 'integer', name: 'region_id' })
+    regionId!: number;
+
+    @PrimaryKey({ type: 'integer', name: 'target_id' })
+    targetId!: number;
+
+    @Column({ type: 'string', name: 'target_name' })
+    targetName!: string;
+
+    @OneToMany(() => SqlServerCompositeSource, 'target')
+    sources!: SqlServerCompositeSource[];
+}
+
+@Entity({ name: compositeSourcesTableName })
+class SqlServerCompositeSource {
+    @PrimaryKey({ type: 'integer', name: 'source_id' })
+    sourceId!: number;
+
+    @ManyToOne(() => SqlServerCompositeTarget, 'sources')
+    @JoinColumn([
+        { name: 'target_region_id', referencedColumnName: 'region_id' },
+        { name: 'target_id', referencedColumnName: 'target_id' }
+    ])
+    target!: SqlServerCompositeTarget;
 }
 
 class TemporaryTableSqlServerDriver extends SqlServerDriver {
@@ -862,4 +974,273 @@ it('persists decimal scale, NULL, and ORM defaults on a persistent test table', 
         });
         expect(cleanup.rows).toEqual([{ table_id: null }]);
     }
+});
+
+it('preserves SQL Server bigint, date, datetime, bit, UUID, and NULL result types', async () => {
+    if (!connection) throw new Error('SQL Server integration connection was not initialized.');
+
+    const table = `[${typedValuesTableName}]`;
+    const correlationId = 'c43b6a18-4f20-4e31-bfea-936e21ce7c59';
+    const dateValue = new Date('2026-12-01T00:00:00.000Z');
+    const datetimeValue = new Date('2026-12-01T11:30:00.123Z');
+    let dataSource: DataSource | undefined;
+    let tableCreated = false;
+
+    try {
+        await connection.execute({
+            sql: `CREATE TABLE ${table} (` +
+                'id int NOT NULL PRIMARY KEY, big_value bigint NOT NULL, ' +
+                'date_value date NOT NULL, datetime_value datetime2(3) NOT NULL, ' +
+                'enabled bit NOT NULL, correlation_id uniqueidentifier NOT NULL, ' +
+                'optional_date date NULL)'
+        });
+        tableCreated = true;
+        await connection.execute({
+            sql: `INSERT INTO ${table} (` +
+                'id, big_value, date_value, datetime_value, enabled, correlation_id, optional_date) ' +
+                'VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6)',
+            parameters: [1, 9007199254740993n, dateValue, datetimeValue, true, correlationId, null]
+        });
+
+        dataSource = await DataSource.connect({
+            ...testConnectionConfig(),
+            entities: [SqlServerTypedValueRow],
+            providers: { sqlserver: sqlServerProvider }
+        });
+
+        const row = await dataSource.getRepository(SqlServerTypedValueRow).findById(1);
+
+        expect(row).not.toBeNull();
+        expect(row?.bigValue).toBe('9007199254740993');
+        expect(row?.dateValue).toBeInstanceOf(Date);
+        expect(row?.dateValue.toISOString().slice(0, 10)).toBe('2026-12-01');
+        expect(row?.datetimeValue).toBeInstanceOf(Date);
+        expect(row?.datetimeValue.toISOString()).toBe('2026-12-01T11:30:00.123Z');
+        expect(row?.enabled).toBe(true);
+        expect(row?.correlationId.toLowerCase()).toBe(correlationId);
+        expect(row?.optionalDate).toBeNull();
+    } finally {
+        if (dataSource) await dataSource.close();
+        if (tableCreated) {
+            await connection.execute({ sql: `DROP TABLE IF EXISTS ${table}` });
+        }
+        const cleanup = await connection.execute({
+            sql: 'SELECT OBJECT_ID(@p0) AS table_id',
+            parameters: [`tempdb..${typedValuesTableName}`]
+        });
+        expect(cleanup.rows).toEqual([{ table_id: null }]);
+    }
+});
+
+it('executes OneToOne and ManyToMany joins in both orientations and joins composite keys', async () => {
+    if (!connection) throw new Error('SQL Server integration connection was not initialized.');
+
+    const tableNames = [
+        oneToOneAccountsTableName,
+        oneToOneProfilesTableName,
+        relationUsersTableName,
+        relationRolesTableName,
+        relationMembershipsTableName,
+        compositeSourcesTableName,
+        compositeTargetsTableName
+    ];
+    let dataSource: DataSource | undefined;
+
+    try {
+        await connection.execute({
+            sql: `CREATE TABLE [${oneToOneAccountsTableName}] (` +
+                'account_id int NOT NULL PRIMARY KEY, profile_id int NOT NULL)'
+        });
+        await connection.execute({
+            sql: `CREATE TABLE [${oneToOneProfilesTableName}] (` +
+                'profile_id int NOT NULL PRIMARY KEY, display_name nvarchar(100) NOT NULL)'
+        });
+        await connection.execute({
+            sql: `CREATE TABLE [${relationUsersTableName}] (` +
+                'user_id int NOT NULL PRIMARY KEY, user_name nvarchar(100) NOT NULL)'
+        });
+        await connection.execute({
+            sql: `CREATE TABLE [${relationRolesTableName}] (` +
+                'role_id int NOT NULL PRIMARY KEY, role_name nvarchar(100) NOT NULL)'
+        });
+        await connection.execute({
+            sql: `CREATE TABLE [${relationMembershipsTableName}] (` +
+                'user_id int NOT NULL, role_id int NOT NULL, PRIMARY KEY (user_id, role_id))'
+        });
+        await connection.execute({
+            sql: `CREATE TABLE [${compositeTargetsTableName}] (` +
+                'region_id int NOT NULL, target_id int NOT NULL, target_name nvarchar(100) NOT NULL, ' +
+                'PRIMARY KEY (region_id, target_id))'
+        });
+        await connection.execute({
+            sql: `CREATE TABLE [${compositeSourcesTableName}] (` +
+                'source_id int NOT NULL PRIMARY KEY, target_region_id int NOT NULL, target_id int NOT NULL)'
+        });
+
+        await connection.execute({
+            sql: `INSERT INTO [${oneToOneProfilesTableName}] (profile_id, display_name) ` +
+                'VALUES (@p0, @p1)',
+            parameters: [21, 'Profile 21']
+        });
+        await connection.execute({
+            sql: `INSERT INTO [${oneToOneAccountsTableName}] (account_id, profile_id) VALUES (@p0, @p1)`,
+            parameters: [11, 21]
+        });
+        await connection.execute({
+            sql: `INSERT INTO [${relationUsersTableName}] (user_id, user_name) VALUES (@p0, @p1)`,
+            parameters: [31, 'User 31']
+        });
+        await connection.execute({
+            sql: `INSERT INTO [${relationRolesTableName}] (role_id, role_name) VALUES (@p0, @p1)`,
+            parameters: [41, 'Role 41']
+        });
+        await connection.execute({
+            sql: `INSERT INTO [${relationMembershipsTableName}] (user_id, role_id) VALUES (@p0, @p1)`,
+            parameters: [31, 41]
+        });
+        await connection.execute({
+            sql: `INSERT INTO [${compositeTargetsTableName}] (region_id, target_id, target_name) ` +
+                'VALUES (@p0, @p1, @p2)',
+            parameters: [51, 61, 'Target 51/61']
+        });
+        await connection.execute({
+            sql: `INSERT INTO [${compositeSourcesTableName}] ` +
+                '(source_id, target_region_id, target_id) VALUES (@p0, @p1, @p2)',
+            parameters: [71, 51, 61]
+        });
+
+        dataSource = await DataSource.connect({
+            ...testConnectionConfig(),
+            entities: [
+                SqlServerOneToOneAccount,
+                SqlServerOneToOneProfile,
+                SqlServerRelationUser,
+                SqlServerRelationRole,
+                SqlServerCompositeSource,
+                SqlServerCompositeTarget
+            ],
+            providers: { sqlserver: sqlServerProvider }
+        });
+
+        const accountJoin = await dataSource.execute({
+            kind: 'select',
+            from: { entity: SqlServerOneToOneAccount, alias: 'a' },
+            selections: [
+                { expression: column('a', 'accountId'), alias: 'accountId' },
+                { expression: column('p', 'displayName'), alias: 'displayName' }
+            ],
+            joins: [{
+                kind: 'join',
+                type: 'inner',
+                sourceAlias: 'a',
+                relation: 'profile',
+                alias: 'p'
+            }],
+            where: eq(column('a', 'accountId'), param('accountId')),
+            orderBy: [],
+            distinct: false
+        }, { accountId: 11 });
+        expect(accountJoin.rows).toEqual([{ accountId: 11, displayName: 'Profile 21' }]);
+
+        const profileJoin = await dataSource.execute({
+            kind: 'select',
+            from: { entity: SqlServerOneToOneProfile, alias: 'p' },
+            selections: [
+                { expression: column('p', 'profileId'), alias: 'profileId' },
+                { expression: column('a', 'accountId'), alias: 'accountId' }
+            ],
+            joins: [{
+                kind: 'join',
+                type: 'left',
+                sourceAlias: 'p',
+                relation: 'account',
+                alias: 'a'
+            }],
+            where: eq(column('p', 'profileId'), param('profileId')),
+            orderBy: [],
+            distinct: false
+        }, { profileId: 21 });
+        expect(profileJoin.rows).toEqual([{ profileId: 21, accountId: 11 }]);
+
+        const userRoles = await dataSource.execute({
+            kind: 'select',
+            from: { entity: SqlServerRelationUser, alias: 'u' },
+            selections: [
+                { expression: column('u', 'userName'), alias: 'userName' },
+                { expression: column('r', 'roleName'), alias: 'roleName' }
+            ],
+            joins: [{
+                kind: 'join',
+                type: 'inner',
+                sourceAlias: 'u',
+                relation: 'roles',
+                alias: 'r'
+            }],
+            where: eq(column('u', 'userId'), param('userId')),
+            orderBy: [],
+            distinct: false
+        }, { userId: 31 });
+        expect(userRoles.rows).toEqual([{ userName: 'User 31', roleName: 'Role 41' }]);
+
+        const roleUsers = await dataSource.execute({
+            kind: 'select',
+            from: { entity: SqlServerRelationRole, alias: 'r' },
+            selections: [
+                { expression: column('r', 'roleName'), alias: 'roleName' },
+                { expression: column('u', 'userName'), alias: 'userName' }
+            ],
+            joins: [{
+                kind: 'join',
+                type: 'left',
+                sourceAlias: 'r',
+                relation: 'users',
+                alias: 'u',
+                on: eq(column('u', 'userName'), param('missingName'))
+            }],
+            where: eq(column('r', 'roleId'), param('roleId')),
+            orderBy: [],
+            distinct: false
+        }, { missingName: 'no matching user', roleId: 41 });
+        expect(roleUsers.rows).toEqual([{ roleName: 'Role 41', userName: null }]);
+
+        const compositeJoin = await dataSource.execute({
+            kind: 'select',
+            from: { entity: SqlServerCompositeSource, alias: 's' },
+            selections: [
+                { expression: column('s', 'sourceId'), alias: 'sourceId' },
+                { expression: column('t', 'regionId'), alias: 'regionId' },
+                { expression: column('t', 'targetId'), alias: 'targetId' },
+                { expression: column('t', 'targetName'), alias: 'targetName' }
+            ],
+            joins: [{
+                kind: 'join',
+                type: 'inner',
+                sourceAlias: 's',
+                relation: 'target',
+                alias: 't'
+            }],
+            where: eq(column('s', 'sourceId'), param('sourceId')),
+            orderBy: [],
+            distinct: false
+        }, { sourceId: 71 });
+        expect(compositeJoin.rows).toEqual([{
+            sourceId: 71,
+            regionId: 51,
+            targetId: 61,
+            targetName: 'Target 51/61'
+        }]);
+    } finally {
+        if (dataSource) await dataSource.close();
+        for (const tableName of tableNames) {
+            await connection.execute({ sql: `DROP TABLE IF EXISTS [${tableName}]` });
+        }
+    }
+
+    const cleanup = await connection.execute({
+        sql: tableNames.map((_, index) =>
+            `SELECT OBJECT_ID(@p${index}) AS table_id`
+        ).join(' UNION ALL '),
+        parameters: tableNames.map(tableName => `tempdb..${tableName}`)
+    });
+    expect(cleanup.rows).toEqual(tableNames.map(() => ({ table_id: null })));
 });

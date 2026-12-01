@@ -40,6 +40,11 @@ implemented. Use a least-privilege account.
   grouping, aggregate, and pagination nodes except vector distance. Pagination
   without an explicit order uses `ORDER BY (SELECT NULL)` and is not stable
   across executions.
+- Real-engine SELECT tests cover owning and inverse `OneToOne` and
+  `ManyToMany` joins, composite-key joins with matching rows, and `OneToMany`
+  joins. SQL Server returns `bigint` values as strings (including values above
+  JavaScript's safe-integer range), `date`/`datetime` values as `Date`, `bit`
+  values as booleans, UUIDs as strings, and SQL `NULL` as `null`.
 - `DataSource.executeProcedure` supports IN, typed OUT, and typed INOUT
   parameters. OUT/INOUT descriptors use Core column types; `rows` contains the
   first result set, `resultSets` contains all result sets, and
