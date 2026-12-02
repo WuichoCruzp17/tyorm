@@ -64,6 +64,48 @@ const schema: BatchEntitySchema = {
 };
 
 describe('executeBatch', () => {
+    it('keeps complete totals with bounded diagnostics and discards successful API payloads', async () => {
+        const rows = Array.from({ length: 240 }, (_, index) =>
+            `${index + 2},Customer,${index < 120 ? 'ok' : 'fail'}`);
+        const path = await createCsv(['id,name,operation', '1,,fail', ...rows, ''].join('\n'));
+        const executeChunk = vi.fn(async (chunk: { readonly items: readonly { readonly payload: Record<string, unknown> }[] }) => {
+            if (chunk.items[0]?.payload.operation === 'fail') {
+                throw Object.assign(new Error('Dispatcher unavailable'), { code: 'DB_DOWN' });
+            }
+            return [{ largePayload: 'result' }];
+        });
+
+        const report = await executeBatch({
+            source: { type: 'csv', path },
+            schema,
+            rules: [],
+            defaultAction: 'API',
+            dispatchers: { api: { executeChunk } },
+            chunkSize: 1,
+            concurrency: 1,
+            reportMode: 'metrics',
+        });
+
+        expect(executeChunk).toHaveBeenCalledTimes(240);
+        expect(report.status).toBe('PARTIAL_SUCCESS');
+        expect(report.metrics).toMatchObject({
+            totalRead: 241,
+            apiDispatchedCount: 120,
+            rejectedCount: 1,
+            unknownCount: 120,
+            chunksSucceeded: 120,
+            chunksFailed: 120,
+        });
+        expect(report.items).toHaveLength(100);
+        expect(report.items[0]).toMatchObject({ status: 'REJECTED', sourcePosition: { lineStart: 2n } });
+        expect(report.items.slice(1).every(item => item.status === 'UNKNOWN')).toBe(true);
+        expect(report.errors).toHaveLength(100);
+        expect(report.chunks).toHaveLength(100);
+        expect(report.chunks.every(chunk => chunk.status === 'UNKNOWN' && chunk.result === undefined)).toBe(true);
+    });
+
+
+
     it('frees native report storage when closing a session still referenced by JavaScript', async () => {
         const rows = Array.from({ length: 2000 }, (_, index) => `${index},Customer,`).join('\n');
         const path = await createCsv('id,name,operation\n' + rows + '\n');

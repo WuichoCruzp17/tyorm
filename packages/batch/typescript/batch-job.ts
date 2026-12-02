@@ -54,6 +54,7 @@ export async function executeBatch(options: BatchJobOptions): Promise<BatchExecu
         chunkSize: resolved.chunkSize,
         concurrency: resolved.concurrency,
         errorPolicy: resolved.errorPolicy,
+        reportMode: options.reportMode,
         ...(options.source.csvOptions === undefined
             ? {}
             : { csvOptions: options.source.csvOptions }),
@@ -93,7 +94,7 @@ export async function executeBatch(options: BatchJobOptions): Promise<BatchExecu
     }
 
     try {
-        const apiResults = new Map<string, unknown>();
+        const apiResults = configuration.reportMode === 'metrics' ? undefined : new Map<string, unknown>();
         await runScheduler(session, options, apiResults);
         options.signal?.removeEventListener('abort', onAbort);
         if (cancellationPromise !== undefined) {
@@ -103,7 +104,7 @@ export async function executeBatch(options: BatchJobOptions): Promise<BatchExecu
         await session.close();
         const nativeReport = decodeReport(serializedReport);
         const chunks = nativeReport.chunks.map((chunk) => {
-            const result = apiResults.get(chunk.chunkId);
+            const result = apiResults?.get(chunk.chunkId);
             return result === undefined
                 ? chunk
                 : { ...chunk, result };
@@ -134,7 +135,7 @@ export async function executeBatch(options: BatchJobOptions): Promise<BatchExecu
 async function runScheduler(
     session: NativeBatchWorkSession,
     options: BatchJobOptions,
-    apiResults: Map<string, unknown>,
+    apiResults: Map<string, unknown> | undefined,
 ): Promise<void> {
     const active = new Set<Promise<void>>();
     let consecutiveIdleWaits = 0;
@@ -185,7 +186,7 @@ async function dispatchWork(
     session: NativeBatchWorkSession,
     work: NativeBatchWork['work'],
     options: BatchJobOptions,
-    apiResults: Map<string, unknown>,
+    apiResults: Map<string, unknown> | undefined,
 ): Promise<void> {
     if (options.signal?.aborted) {
         await session.cancel();
@@ -227,7 +228,7 @@ async function dispatchWork(
             ...(result.resultCount === undefined ? {} : { resultCount: result.resultCount }),
         });
         if (result.result !== undefined) {
-            apiResults.set(work.chunkId, result.result);
+            apiResults?.set(work.chunkId, result.result);
         }
     } catch (error) {
         await session.failJob('NATIVE_PROTOCOL_ERROR', errorMessage(error));
@@ -333,6 +334,9 @@ async function completeWork(
 function validateOptions(options: BatchJobOptions): ResolvedBatchOptions {
     if (options.source.type !== 'csv' || options.source.path.trim().length === 0) {
         throw new BatchConfigurationError('A non-empty CSV source path is required.');
+    }
+    if (options.reportMode !== undefined && options.reportMode !== 'full' && options.reportMode !== 'metrics') {
+        throw new BatchConfigurationError('reportMode must be full or metrics.');
     }
     const chunkSize = options.chunkSize ?? DEFAULT_CHUNK_SIZE;
     const concurrency = options.concurrency ?? DEFAULT_CONCURRENCY;

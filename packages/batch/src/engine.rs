@@ -10,8 +10,10 @@ use thiserror::Error;
 use tyorm_batch_csv::contracts::{CsvChunk, RawBatchRecord};
 use tyorm_batch_csv::streaming::CsvSession;
 
-use crate::config::{BatchConfig, BatchEntityColumn, BatchSourcePosition};
+use crate::config::{BatchConfig, BatchEntityColumn, BatchReportMode, BatchSourcePosition};
 use crate::rules::{BatchAction, ClassifiedBatchItem};
+
+const REPORT_SAMPLE_LIMIT: usize = 100;
 
 #[derive(Debug, Error)]
 pub enum BatchEngineError {
@@ -349,24 +351,17 @@ impl BatchEngine {
         let item_count = chunk.items.len();
         if !completion.started {
             self.metrics.undispatched_count += item_count as u64;
-            self.items
-                .extend(chunk.items.into_iter().map(|item| BatchItemOutcome {
-                    record_index: item.record_index,
-                    source_line: item.source_line,
-                    source_position: item.source_position,
-                    record_identifier: item.record_identifier,
-                    action: Some(item.action),
-                    status: BatchItemOutcomeStatus::Undispatched,
-                    errors: Vec::new(),
-                }));
-            self.chunks.push(BatchChunkOutcome {
-                chunk_id: chunk.chunk_id,
-                action: chunk.action,
-                status: BatchChunkOutcomeStatus::Undispatched,
-                item_count,
-                affected_rows: None,
-                result_count: None,
-            });
+            self.record_chunk_items(chunk.items, BatchItemOutcomeStatus::Undispatched);
+            if self.sample_capacity(self.chunks.len()) > 0 {
+                self.chunks.push(BatchChunkOutcome {
+                    chunk_id: chunk.chunk_id,
+                    action: chunk.action,
+                    status: BatchChunkOutcomeStatus::Undispatched,
+                    item_count,
+                    affected_rows: None,
+                    result_count: None,
+                });
+            }
             return Ok(());
         }
 
@@ -375,24 +370,17 @@ impl BatchEngine {
         if completion.succeeded {
             self.metrics.chunks_succeeded += 1;
             self.register_action_success(chunk.action, chunk.items.len() as u64);
-            self.items
-                .extend(chunk.items.into_iter().map(|item| BatchItemOutcome {
-                    record_index: item.record_index,
-                    source_line: item.source_line,
-                    source_position: item.source_position,
-                    record_identifier: item.record_identifier,
-                    action: Some(item.action),
-                    status: BatchItemOutcomeStatus::Succeeded,
-                    errors: Vec::new(),
-                }));
-            self.chunks.push(BatchChunkOutcome {
-                chunk_id: chunk.chunk_id,
-                action: chunk.action,
-                status: BatchChunkOutcomeStatus::Succeeded,
-                item_count,
-                affected_rows: completion.affected_rows,
-                result_count: completion.result_count,
-            });
+            if self.config.report_mode == BatchReportMode::Full {
+                self.record_chunk_items(chunk.items, BatchItemOutcomeStatus::Succeeded);
+                self.chunks.push(BatchChunkOutcome {
+                    chunk_id: chunk.chunk_id,
+                    action: chunk.action,
+                    status: BatchChunkOutcomeStatus::Succeeded,
+                    item_count,
+                    affected_rows: completion.affected_rows,
+                    result_count: completion.result_count,
+                });
+            }
         } else {
             self.metrics.chunks_failed += 1;
             self.metrics.unknown_count += chunk.items.len() as u64;
@@ -404,31 +392,26 @@ impl BatchEngine {
                 code: "DISPATCH_FAILED".to_owned(),
                 message: "The dispatcher rejected the chunk without a structured error.".to_owned(),
             });
-            self.errors.push(BatchExecutionError {
-                scope: "CHUNK",
-                stage,
-                code: error.code,
-                message: error.message,
-                chunk_id: Some(chunk.chunk_id.clone()),
-            });
-            self.items
-                .extend(chunk.items.into_iter().map(|item| BatchItemOutcome {
-                    record_index: item.record_index,
-                    source_line: item.source_line,
-                    source_position: item.source_position,
-                    record_identifier: item.record_identifier,
-                    action: Some(item.action),
-                    status: BatchItemOutcomeStatus::Unknown,
-                    errors: Vec::new(),
-                }));
-            self.chunks.push(BatchChunkOutcome {
-                chunk_id: chunk.chunk_id,
-                action: chunk.action,
-                status: BatchChunkOutcomeStatus::Unknown,
-                item_count,
-                affected_rows: None,
-                result_count: None,
-            });
+            if self.sample_capacity(self.errors.len()) > 0 {
+                self.errors.push(BatchExecutionError {
+                    scope: "CHUNK",
+                    stage,
+                    code: error.code,
+                    message: error.message,
+                    chunk_id: Some(chunk.chunk_id.clone()),
+                });
+            }
+            self.record_chunk_items(chunk.items, BatchItemOutcomeStatus::Unknown);
+            if self.sample_capacity(self.chunks.len()) > 0 {
+                self.chunks.push(BatchChunkOutcome {
+                    chunk_id: chunk.chunk_id,
+                    action: chunk.action,
+                    status: BatchChunkOutcomeStatus::Unknown,
+                    item_count,
+                    affected_rows: None,
+                    result_count: None,
+                });
+            }
             if self.config.error_policy == crate::config::BatchExecutionPolicy::FailFast {
                 self.stop_scheduling = true;
                 self.mark_pending_undispatched();
@@ -508,15 +491,17 @@ impl BatchEngine {
             if let Some(item) = item {
                 if item.action == BatchAction::Reject {
                     self.metrics.rejected_count += 1;
-                    self.items.push(BatchItemOutcome {
-                        record_index: item.record_index,
-                        source_line: item.source_line,
-                        source_position: item.source_position,
-                        record_identifier: item.record_identifier,
-                        action: Some(BatchAction::Reject),
-                        status: BatchItemOutcomeStatus::Rejected,
-                        errors: validation_errors,
-                    });
+                    if self.sample_capacity(self.items.len()) > 0 {
+                        self.items.push(BatchItemOutcome {
+                            record_index: item.record_index,
+                            source_line: item.source_line,
+                            source_position: item.source_position,
+                            record_identifier: item.record_identifier,
+                            action: Some(BatchAction::Reject),
+                            status: BatchItemOutcomeStatus::Rejected,
+                            errors: validation_errors,
+                        });
+                    }
                     continue;
                 }
                 if let Some((_, items)) =
@@ -754,28 +739,53 @@ impl BatchEngine {
         while let Some(PendingChunk { chunk }) = self.pending.pop_front() {
             let item_count = chunk.items.len();
             self.metrics.undispatched_count += item_count as u64;
-            self.items
-                .extend(chunk.items.into_iter().map(|item| BatchItemOutcome {
+            self.record_chunk_items(chunk.items, BatchItemOutcomeStatus::Undispatched);
+            if self.sample_capacity(self.chunks.len()) > 0 {
+                self.chunks.push(BatchChunkOutcome {
+                    chunk_id: chunk.chunk_id,
+                    action: chunk.action,
+                    status: BatchChunkOutcomeStatus::Undispatched,
+                    item_count,
+                    affected_rows: None,
+                    result_count: None,
+                });
+            }
+        }
+    }
+
+    fn record_chunk_items(
+        &mut self,
+        items: Vec<ClassifiedBatchItem>,
+        status: BatchItemOutcomeStatus,
+    ) {
+        let remaining = self.sample_capacity(self.items.len());
+        self.items.extend(
+            items
+                .into_iter()
+                .take(remaining)
+                .map(|item| BatchItemOutcome {
                     record_index: item.record_index,
                     source_line: item.source_line,
                     source_position: item.source_position,
                     record_identifier: item.record_identifier,
                     action: Some(item.action),
-                    status: BatchItemOutcomeStatus::Undispatched,
+                    status: status.clone(),
                     errors: Vec::new(),
-                }));
-            self.chunks.push(BatchChunkOutcome {
-                chunk_id: chunk.chunk_id,
-                action: chunk.action,
-                status: BatchChunkOutcomeStatus::Undispatched,
-                item_count,
-                affected_rows: None,
-                result_count: None,
-            });
+                }),
+        );
+    }
+
+    fn sample_capacity(&self, retained: usize) -> usize {
+        match self.config.report_mode {
+            BatchReportMode::Full => usize::MAX,
+            BatchReportMode::Metrics => REPORT_SAMPLE_LIMIT.saturating_sub(retained),
         }
     }
 
     fn add_job_error(&mut self, stage: BatchFailureStage, code: &str, message: String) {
+        if self.sample_capacity(self.errors.len()) == 0 {
+            return;
+        }
         self.errors.push(BatchExecutionError {
             scope: "JOB",
             stage,

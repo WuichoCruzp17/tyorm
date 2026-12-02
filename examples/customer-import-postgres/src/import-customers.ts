@@ -67,6 +67,7 @@ export function importCustomers(path: string, database: BatchDbExecutor, signal?
         chunkSize: 100,
         concurrency: 1,
         errorPolicy: 'FAIL_FAST',
+        reportMode: 'metrics',
         dispatchers: { database },
         signal,
     });

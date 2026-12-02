@@ -10,6 +10,14 @@ pub enum BatchExecutionPolicy {
     FailFast,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BatchReportMode {
+    #[default]
+    Full,
+    Metrics,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BatchConfig {
@@ -20,6 +28,8 @@ pub struct BatchConfig {
     pub chunk_size: usize,
     pub concurrency: usize,
     pub error_policy: BatchExecutionPolicy,
+    #[serde(default)]
+    pub report_mode: BatchReportMode,
     #[serde(default)]
     pub csv_options: BatchCsvOptions,
 }

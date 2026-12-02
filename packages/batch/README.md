@@ -81,3 +81,13 @@ Phase 4 passed five Rust and fifteen TypeScript tests, strict test typechecking,
 See [batch pipeline architecture and phase status](./batch_pipeline_architecture.md) for the full execution model and decision record.
 
 Phase 5 passed the native and TypeScript build, Rust formatting and Clippy, workspace typechecking, six Rust tests and sixteen TypeScript tests. The integration test exercises the three operators through the public API and verifies first-match precedence. Additional source adapters and streaming reports are deferred. Native bulk database operations belong in Core and the database drivers.
+
+## Report modes
+
+`executeBatch` defaults to `reportMode: 'full'`, which includes per-row outcomes,
+chunk outcomes and successful API results. Use `reportMode: 'metrics'` when
+you need complete counters and a sample of incidents. This mode omits
+successful row and chunk outcomes and successful API result payloads.
+It retains at most 100 entries in each of `items`, `chunks` and `errors`,
+in the order recorded by the engine. The status, counters, error policy and
+dispatch behavior still describe the whole job.

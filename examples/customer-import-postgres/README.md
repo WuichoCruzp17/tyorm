@@ -71,6 +71,54 @@ Este servidor local demuestra el flujo completo. Si lo integras en tu API, conse
 
 `npm test` ejecuta las pruebas locales. La integración real se activa al definir `CUSTOMER_IMPORT_TEST_DATABASE=customer_import_test` y `CUSTOMER_IMPORT_TEST_PORT`, con `CUSTOMER_IMPORT_TEST_USER` y `CUSTOMER_IMPORT_TEST_PASSWORD` para la cuenta de prueba. Usa una base desechable en `127.0.0.1`, aplica la migración y deja la tabla vacía antes de ejecutar la prueba.
 
-### Medición de memoria
+## Resultados de la prueba de carga
 
-El resumen muestra inicio, pico muestreado y fin en MiB para asignaciones vivas de Rust, heap usado por JavaScript y RSS del proceso. La medición toma muestras cada 100 ms durante Batch, desde que termina la carga HTTP hasta que TypeScript recibe el reporte. El JSON devuelve las mismas mediciones en bytes bajo `memory`. Si ya instalaste el ejemplo, recompila y vuelve a instalar el tarball de Batch para actualizar el addon. Consulta [la metodología de benchmarking](../../packages/batch-sources/csv/docs/BENCHMARKS.md#comparing-csv-ingestion-and-batch-imports).
+El archivo usado fue **Customers (2 000 000 filas)** de Datablist. El CSV descomprimido medía **349 423 206 bytes (333.24 MiB)** y tenía 12 columnas. Para reproducir la carga, descarga la variante de 2 millones de filas y guárdala como `customers-2000000.csv`. El CSV pequeño de `fixtures/` se usa en las pruebas automatizadas. [Datablist — Download Sample CSV Files](https://www.datablist.com/learn/csv/download-sample-csv-files#customers)
+
+Las ejecuciones manuales del 2 de diciembre de 2026 se realizaron en Windows, enviando el CSV mediante `curl.exe` al servidor local con destino PostgreSQL. Se procesó un bloque activo de hasta 100 filas a la vez. Las tres cargas terminaron con `COMPLETED`, **2 000 000 filas leídas y guardadas**, **20 000 bloques correctos**, y cero filas rechazadas, desconocidas o sin despachar.
+
+| Configuración | Tiempo aproximado | Filas/s aproximadas | Pico de RSS muestreado |
+| --- | ---: | ---: | ---: |
+| `save` por fila y reporte completo | 13 min | 2 560 | — |
+| `saveMany` por bloque y reporte completo | 4 min | 8 330 | 4 754.95 MiB |
+| `saveMany` por bloque y modo `metrics` | 3 min 20 s | 10 000 | 185.96 MiB |
+
+El guardado por lotes redujo el tiempo observado de 13 a 4 minutos. Al conservar el guardado por lotes y cambiar el reporte a `metrics`, el pico de RSS bajó **96.1 %** y el tiempo observado fue aproximadamente 40 segundos menor. Los tiempos son estimaciones de consola de ejecuciones individuales. No se registraron tiempos separados para la recepción HTTP, Batch y PostgreSQL.
+
+| Medición | `full` con `saveMany` | `metrics` con `saveMany` |
+| --- | ---: | ---: |
+| Rust, inicio / pico / fin | 0.01 / 4 018.67 / 0.01 MiB | 0.01 / 0.69 / 0.01 MiB |
+| Heap de JavaScript, inicio / pico / fin | 7.80 / 1 606.03 / 1 606.03 MiB | 9.42 / 67.81 / 21.58 MiB |
+| RSS del proceso, inicio / pico / fin | 72.47 / 4 754.95 / 1 902.29 MiB | 82.00 / 185.96 / 184.69 MiB |
+
+Para ejecutar la misma petición en PowerShell desde el directorio donde descargaste el CSV:
+
+```powershell
+curl.exe --show-error --include -H "Content-Type: text/csv" --data-binary "@customers-2000000.csv" "http://127.0.0.1:3000/customers/import"
+```
+
+### Pruebas verificadas
+
+- **Guardado por lotes.** Pasaron 314 pruebas de Core, 125 del driver PostgreSQL y 6 del ejemplo en la ejecución focalizada. La integración con un PostgreSQL aislado verificó inserción, actualización por clave repetida y rollback de un bloque con una fecha inválida.
+- **Modo de métricas.** Pasaron 7 pruebas Rust, 18 TypeScript de Batch y 3 HTTP del ejemplo. Se verificaron los contadores completos con una mezcla de éxitos, rechazos y fallos, así como el límite de las colecciones de diagnóstico.
+
+## Modos de reporte
+
+El ejemplo configura `reportMode: 'metrics'` en `src/import-customers.ts`. Puedes cambiarlo a `'full'` para comparar ambos modos con el mismo CSV. Los dos mantienen los mismos contadores, reglas de despacho y transacciones.
+
+| Opción | Ventaja | Desventaja |
+| --- | --- | --- |
+| `full` (predeterminado en Batch) | Permite auditar el resultado de cada fila y bloque. También conserva las respuestas de despachos API exitosos. | El historial crece con el número de registros y se materializa en Rust y JavaScript. Las cargas grandes pueden requerir varios GiB. |
+| `metrics` (predeterminado en el ejemplo) | Conserva los totales y una muestra de incidencias. Retiene hasta 100 entradas en cada colección de diagnóstico (`items`, `chunks` y `errors`). | Omite el detalle de filas y bloques exitosos y las respuestas API exitosas. Las incidencias más allá de la muestra solo se reflejan en los contadores correspondientes. |
+
+## Cómo interpretar las métricas
+
+| Métrica | Ventaja | Desventaja o límite |
+| --- | --- | --- |
+| **Asignaciones vivas de Rust** | Permite seguir la memoria gestionada por el asignador del addon Batch y comprobar si se libera al cerrar la sesión. | Excluye la sobrecarga del asignador y las asignaciones directas de otras bibliotecas nativas. |
+| **Heap usado por JavaScript** | Permite detectar acumulación de objetos, como el reporte por fila decodificado en V8. | Excluye memoria nativa y parte de la memoria externa de Node.js. Depende de cuándo se ejecuta el recolector. |
+| **RSS del proceso** | Muestra la presión de memoria residente del proceso Node.js completo, con sus módulos nativos. | No atribuye el consumo a un componente. Puede permanecer elevado después de que se liberen asignaciones. |
+| **Filas y bloques** | Permiten comprobar el alcance del trabajo, los resultados conocidos y los fallos de despacho. | Una fila guardada puede ser una inserción o una actualización. Los contadores agregados no identifican por sí solos qué fila falló. |
+| **Tiempo aproximado y filas/s** | Permiten comparar cuánto tarda la carga completa con el mismo volumen. | El tiempo se estimó manualmente e incluye actividades de varias etapas. No permite atribuir la diferencia a una sola de ellas. |
+
+La memoria se mide al inicio y al fin de Batch y se muestrea cada 100 ms entre ambos puntos. La ventana comienza después de recibir el CSV y termina cuando TypeScript recibe el reporte. La consola muestra MiB. El JSON devuelve bytes en `memory.start`, `memory.peakSampled` y `memory.end`. Las cifras de Rust, V8 y RSS se solapan y los picos breves pueden quedar fuera del muestreo. [Metodología de benchmarking de CSV](../../packages/batch-sources/csv/docs/BENCHMARKS.md#comparing-csv-ingestion-and-batch-imports)

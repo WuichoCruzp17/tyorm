@@ -159,3 +159,5 @@ The customer import example measures memory from the start of Batch processing, 
 | Process RSS | Resident memory of Node.js and its native addons combined. This is the metric reported in the CSV benchmark tables. |
 
 The three readings describe different scopes. RSS includes overlapping memory, so the columns should not be added or subtracted to infer total Rust usage. Sampling can miss short peaks, including allocations during synchronous JSON decoding. JSON responses report bytes under `memory.start`, `memory.peakSampled`, and `memory.end`. The console displays MiB. Record the same sampling interval, runtime, input and chunk configuration when comparing imports.
+
+The [customer import load test](../../../../examples/customer-import-postgres/README.md#resultados-de-la-prueba-de-carga) records PostgreSQL end-to-end results for the Datablist Customers dataset with two million rows, including a comparison of the full and metrics report modes.

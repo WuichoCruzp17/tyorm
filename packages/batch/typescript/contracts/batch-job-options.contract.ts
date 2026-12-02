@@ -19,6 +19,7 @@ export interface BatchJobOptions {
     readonly chunkSize?: number;
     readonly concurrency?: number;
     readonly errorPolicy?: BatchExecutionPolicy;
+    readonly reportMode?: 'full' | 'metrics';
     readonly dispatchers?: {
         readonly database?: BatchDbExecutor;
         readonly api?: ExternalApiClient<Record<string, unknown>, unknown>;
