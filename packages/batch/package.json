@@ -24,7 +24,6 @@
         "index.d.ts",
         "*.node",
         "README.md",
-        "README.md",
         "batch_pipeline_architecture.md"
     ],
     "sideEffects": false,

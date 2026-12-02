@@ -202,6 +202,9 @@ async function dispatchWork(
     } catch (error) {
         const protocolFailure = error instanceof BatchProtocolError
             || error instanceof BatchConfigurationError;
+        if (protocolFailure) {
+            await session.failJob(errorCode(error), errorMessage(error));
+        }
         await completeWork(session, {
             chunkId: work.chunkId,
             started: true,
@@ -211,9 +214,6 @@ async function dispatchWork(
                 message: errorMessage(error),
             },
         });
-        if (protocolFailure) {
-            await session.failJob(errorCode(error), errorMessage(error));
-        }
         return;
     }
 
@@ -265,7 +265,9 @@ async function dispatchChunk(
     const request = createDatabaseRequest(action, work, options.schema);
     const result = await executeDatabaseRequest(database, request);
     if (
-        typeof result.affectedRows !== 'number'
+        typeof result !== 'object'
+        || result === null
+        || typeof result.affectedRows !== 'number'
         || !Number.isSafeInteger(result.affectedRows)
         || result.affectedRows < 0
     ) {

@@ -68,14 +68,14 @@ An explicitly configured CSV trim policy runs in the source adapter before rule 
 | 1. Rust engine | CSV crate integration, config validation, row conversion, classification, chunking, scheduling, reports | Validated |
 | 2. NAPI boundary | Asynchronous open/work/complete/report/cancel/close operations | Validated |
 | 3. TypeScript integration | Public API, Core contracts, injected dispatchers, error policies, AbortSignal | Validated |
-| 4. Hardening and distribution | Focused security tests, package build, consumer/tarball check, workspace regression and dependency audit | In progress |
+| 4. Hardening and distribution | Focused security tests, package build, consumer/tarball check, workspace regression and dependency audit | Validated on Windows x64 |
 | 5. Extensions | New sources, rule operators, streaming report sink, or bulk DB features | Not started; requires separate design approval |
 
 ### Validation on 2026-12-02
 
 Phase 3 passed Rust formatting, Clippy, native and TypeScript builds, five Rust tests, and ten TypeScript tests. Integration tests cover injected database and API dispatch, fail-fast queue accounting, cancellation with active work, and protocol decoding. The workspace typecheck and test commands passed after building the CSV addon (Core 313, CSV TypeScript 672 with two skipped, SQLite 12, PostgreSQL 124, MySQL 18, and SQL Server 30).
 
-Phase 4 is in progress. The lockfile diff was inspected, pnpm audit reported no known vulnerabilities, and the Batch tarball included the ESM facade and Windows x64 addon. An external consumer installed local tarballs, passed TypeScript checks, and processed a CSV using an injected dispatcher on Node.js 24.22.3. Broader adversarial and platform validation remains pending. The batch dispatch tests use injected dispatchers and cover no real database writes.
+Phase 4 passed five Rust and fifteen TypeScript tests, strict test typechecking, the workspace typecheck and regression, and pnpm audit. The new cases verify that invalid database dispatcher responses stop scheduling and that a CSV header using a physical column name is rejected before dispatch. The packed Batch package included the ESM facade, declarations and Windows x64 addon. An external Node.js 24.22.3 consumer installed the three local tarballs, typechecked and processed a CSV. Other native platforms and real database dispatch remain unverified.
 
 
 See [batch pipeline architecture and phase status](./batch_pipeline_architecture.md) for the full execution model and decision record.

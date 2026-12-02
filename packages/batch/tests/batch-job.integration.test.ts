@@ -244,6 +244,52 @@ describe('executeBatch', () => {
         expect(report.metrics.totalRead).toBe(1);
     });
 
+    it.each([null, { affectedRows: -1 }, { affectedRows: 0.5 }, { affectedRows: NaN }])(
+        'stops scheduling on invalid database dispatcher result %j',
+        async (result) => {
+            const path = await createCsv('id,name,operation\n1,Alice,INSERT\n2,Bob,INSERT\n');
+            const executeBatchMutation = vi.fn<BatchDbExecutor['executeBatchMutation']>();
+            // Simulate a response from a JavaScript dispatcher outside the typed contract.
+            // @ts-expect-error The response can be null at runtime.
+            executeBatchMutation.mockResolvedValue(result);
+
+            const report = await executeBatch({
+                source: { type: 'csv', path },
+                schema,
+                rules: [],
+                defaultAction: 'INSERT',
+                chunkSize: 1,
+                concurrency: 1,
+                errorPolicy: 'CONTINUE_ON_ERROR',
+                dispatchers: { database: { executeBatchMutation } },
+            });
+
+            expect(executeBatchMutation).toHaveBeenCalledTimes(1);
+            expect(report.status).toBe('FAILED');
+            expect(report.items.map((item) => item.status)).toEqual(['UNKNOWN']);
+            expect(report.metrics.insertedCount).toBe(0);
+            expect(report.errors).toEqual(expect.arrayContaining([
+                expect.objectContaining({ scope: 'CHUNK', stage: 'DB_EXECUTION' }),
+                expect.objectContaining({ scope: 'JOB', message: expect.stringContaining('affectedRows') }),
+            ]));
+        },
+    );
+
+    it('rejects physical column names in the CSV header before dispatch', async () => {
+        const path = await createCsv('user_id,name,operation\n1,Alice,INSERT\n');
+        const executeBatchMutation = vi.fn(async () => ({ affectedRows: 1 }));
+
+        await expect(executeBatch({
+            source: { type: 'csv', path },
+            schema,
+            rules: [],
+            defaultAction: 'INSERT',
+            dispatchers: { database: { executeBatchMutation } },
+        })).rejects.toThrow(BatchConfigurationError);
+        expect(executeBatchMutation).not.toHaveBeenCalled();
+    });
+
+
     it('rejects invalid rule configuration before opening the source', async () => {
         await expect(executeBatch({
             source: { type: 'csv', path: 'missing.csv' },

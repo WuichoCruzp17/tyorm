@@ -131,7 +131,7 @@ sequenceDiagram
    | **1 — Rust pipeline core** | Depend directly on the Rust CSV crate; compile/validate job configuration once; map CSV records to entity properties; validate scalar values; classify ordered rules; form bounded action chunks; enforce in-flight limits; retain source positions and report partial results. | **Validated.** |
    | **2 — NAPI interoperability** | Open/read/complete/cancel/close operations run as NAPI tasks; use a cooperative cancellation flag; return bounded work and reports across the binding boundary. | **Validated.** |
    | **3 — TypeScript API and dispatchers** | Expose `executeBatch`, validate public options, map Core schema/contracts, invoke injected database and API dispatchers, enforce explicit error policies, preserve API results and the original abort reason. | **Validated.** |
-   | **4 — Security, packaging, and consumer validation** | Run focused adversarial tests, package/build/typecheck and workspace regressions, inspect the tarball, and verify an external TypeScript/Node consumer. Review the dependency audit because manifests and lockfiles changed. | **In progress.** |
+   | **4 — Security, packaging, and consumer validation** | Run focused adversarial tests, package/build/typecheck and workspace regressions, inspect the tarball, and verify an external TypeScript/Node consumer. Review the dependency audit because manifests and lockfiles changed. | **Validated on Windows x64.** |
    | **5 — Future approved extensions** | Evaluate additional source crates, richer rule operators, DB bulk APIs, and streaming report sinks only with a separately approved contract. | **Not started.** |
 
    ### Phase 3 — Integration and verification
@@ -153,7 +153,7 @@ sequenceDiagram
 
    Phase 3 passed Rust formatting and Clippy, five Rust tests, the rebuilt NAPI addon, the TypeScript build and typecheck, and ten TypeScript tests. The workspace typecheck and regression passed after rebuilding the local CSV addon.
 
-   Phase 4 is in progress. The workspace lockfile changes were reviewed and pnpm audit reported no known vulnerabilities. The packed ESM API compiled and ran in an external Node.js 24 consumer on Windows x64. Broader adversarial and platform validation remains pending. Batch integration used injected dispatchers.
+   Phase 4 verified invalid dispatcher responses and CSV header rejection. The 5 Rust and 15 TypeScript batch tests, workspace regressions, strict typechecking, and pnpm audit passed. The inspected tarball included the ESM facade, declarations, and Windows x64 binary. A fresh external Node.js 24.22.3 installation typechecked and processed a CSV through the packed API. Other native targets and real database dispatch remain unverified.
 
 
    The batch report currently retains per-item outcomes and chunk summaries in memory. Input reading and work admission are bounded, but report memory grows with the number of input rows. A streaming report sink is a future design decision, not an MVP guarantee.
