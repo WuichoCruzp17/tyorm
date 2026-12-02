@@ -39,7 +39,7 @@ export type NativeBatchNext =
     | { readonly state: 'complete' };
 
 export function decodeNextWork(json: string): NativeBatchNext {
-    const value = parseRecord(json, 'next work');
+    const value = parseJsonRecord(json, 'next work');
     const state = readString(value.state, 'nextWork.state');
     if (state === 'waiting' || state === 'complete') {
         return { state };
@@ -67,7 +67,7 @@ export function decodeNextWork(json: string): NativeBatchNext {
 }
 
 export function decodeReport(json: string): BatchExecutionReport {
-    const report = parseRecord(json, 'execution report');
+    const report = parseJsonRecord(json, 'execution report');
     if (!Array.isArray(report.items) || !Array.isArray(report.errors) || !Array.isArray(report.chunks)) {
         throw new BatchProtocolError('The native report has invalid result collections.');
     }
@@ -253,6 +253,16 @@ function readStage(value: unknown): BatchStructuredError['stage'] {
         return value;
     }
     throw new BatchProtocolError(`Unknown batch error stage "${String(value)}".`);
+}
+
+function parseJsonRecord(json: string, name: string): Record<string, unknown> {
+    let value: unknown;
+    try {
+        value = JSON.parse(json);
+    } catch (error) {
+        throw new BatchProtocolError(`Invalid ${name} JSON from native engine.`, { cause: error });
+    }
+    return parseRecord(value, name);
 }
 
 function parseRecord(value: unknown, name: string): Record<string, unknown> {

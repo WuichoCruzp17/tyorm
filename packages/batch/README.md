@@ -65,23 +65,17 @@ An explicitly configured CSV trim policy runs in the source adapter before rule 
 | Phase | Scope | State |
 |---|---|---|
 | 0. Contract and semantics | Rust/TypeScript boundary, rules, cancellation, errors, outcomes, non-goals | Complete |
-| 1. Rust engine | CSV crate integration, config validation, row conversion, classification, chunking, scheduling, reports | Implemented; current-tree regression pending |
-| 2. NAPI boundary | Asynchronous open/work/complete/report/cancel/close operations | Implemented; current-tree build and lifecycle verification pending |
-| 3. TypeScript integration | Public API, Core contracts, injected dispatchers, error policies, AbortSignal | Implemented; integration-test result is unconfirmed |
-| 4. Hardening and distribution | Focused security tests, package build, consumer/tarball check, workspace regression and dependency audit | Pending |
+| 1. Rust engine | CSV crate integration, config validation, row conversion, classification, chunking, scheduling, reports | Validated |
+| 2. NAPI boundary | Asynchronous open/work/complete/report/cancel/close operations | Validated |
+| 3. TypeScript integration | Public API, Core contracts, injected dispatchers, error policies, AbortSignal | Validated |
+| 4. Hardening and distribution | Focused security tests, package build, consumer/tarball check, workspace regression and dependency audit | In progress |
 | 5. Extensions | New sources, rule operators, streaming report sink, or bulk DB features | Not started; requires separate design approval |
 
-### Current pending errors and checks
+### Validation on 2026-12-02
 
-The combined native build and TypeScript integration-test command was interrupted before a test result was collected. That run is **unverified**, not a pass and not a confirmed test failure. Changes made afterward also require validation on the final tree.
+Phase 3 passed Rust formatting, Clippy, native and TypeScript builds, five Rust tests, and ten TypeScript tests. Integration tests cover injected database and API dispatch, fail-fast queue accounting, cancellation with active work, and protocol decoding. The workspace typecheck and test commands passed after building the CSV addon (Core 313, CSV TypeScript 672 with two skipped, SQLite 12, PostgreSQL 124, MySQL 18, and SQL Server 30).
 
-Before closing the current phase:
+Phase 4 is in progress. The lockfile diff was inspected, pnpm audit reported no known vulnerabilities, and the Batch tarball included the ESM facade and Windows x64 addon. An external consumer installed local tarballs, passed TypeScript checks, and processed a CSV using an injected dispatcher on Node.js 24.22.3. Broader adversarial and platform validation remains pending. The batch dispatch tests use injected dispatchers and cover no real database writes.
 
-1. Re-run `cargo fmt --all -- --check`, `cargo test -p tyorm-batch`, and `cargo clippy -p tyorm-batch --all-targets -- -D warnings`.
-2. Rebuild and run `pnpm --filter @tyorm/batch typecheck`, `pnpm --filter @tyorm/batch test:typescript`, and `pnpm --filter @tyorm/batch build`.
-3. Fix and document any failing TypeScript integration cases, especially cancellation with active dispatches, `FAIL_FAST` undispatched accounting, and protocol decoding.
-4. Run Core and relevant workspace regressions, inspect the package tarball, and compile/use it from an external consumer.
-5. Run `pnpm audit` because this package changed manifests and lockfiles. The audit has not yet been run for this change.
-6. No real database integration has been run for batch dispatch. Verify dispatcher behavior only in isolated, authorized test environments; do not infer database transaction guarantees from the unit tests.
 
 See [batch pipeline architecture and phase status](./batch_pipeline_architecture.md) for the full execution model and decision record.

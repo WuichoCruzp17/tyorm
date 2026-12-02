@@ -679,6 +679,8 @@ Cierre de la fase 8.10 como primera versión, 1 de diciembre de 2026. Las valida
 - Cambiaron `Cargo.toml`, `Cargo.lock`, `package.json` y `pnpm-lock.yaml`; `pnpm audit` está pendiente. La regeneración offline informó que el lockfile previo tenía una clave YAML duplicada; inspeccionar el diff generado antes del cierre.
 - No se ejecutó integración real con bases de datos. El MVP no asume atomicidad de trabajo, retries, compensaciones ni exactly-once; los límites de transacción siguen en Core/dispatcher.
 
+Validación del 2 de diciembre de 2026. Se corrigió la decodificación de los mensajes JSON de NAPI y se verificó la fase 3 de @tyorm/batch. Pasaron formato Rust, Clippy, build nativo y TypeScript, 5 pruebas Rust y 10 TypeScript de Batch, y typecheck y pruebas del monorepo. Se inspeccionó el lockfile y pnpm audit no reportó vulnerabilidades conocidas. Un consumidor ESM externo en Node.js 24.22.3 para Windows x64 instaló los tarballs, pasó typecheck y procesó un CSV con un dispatcher inyectado. Continúa la fase 4 para endurecimiento y validación de distribución. El MVP sigue sin pruebas de despacho contra bases de datos reales.
+
 ## 9. Comandos de validación
 
 Ejecutar desde la raíz del monorepo, confirmando que los scripts existen:

@@ -128,13 +128,13 @@ sequenceDiagram
    | Phase | Deliverable | Status |
    | :--- | :--- | :--- |
    | **0 — Contracts and execution semantics** | Agree on the Rust/TypeScript boundary, declarative rule operators, error policies, cancellation, reporting, and explicit non-goals. | **Complete** — requirements confirmed with the maintainer on 2026-12-01. |
-   | **1 — Rust pipeline core** | Depend directly on the Rust CSV crate; compile/validate job configuration once; map CSV records to entity properties; validate scalar values; classify ordered rules; form bounded action chunks; enforce in-flight limits; retain source positions and report partial results. | **Implemented; final regression pending.** |
-   | **2 — NAPI interoperability** | Open/read/complete/cancel/close operations run as NAPI tasks; use a cooperative cancellation flag; return bounded work and reports across the binding boundary. | **Implemented; final build and lifecycle tests pending.** |
-   | **3 — TypeScript API and dispatchers** | Expose `executeBatch`, validate public options, map Core schema/contracts, invoke injected database and API dispatchers, enforce explicit error policies, preserve API results and the original abort reason. | **Implemented; integration suite result not yet confirmed. Current phase.** |
-   | **4 — Security, packaging, and consumer validation** | Run focused adversarial tests, package/build/typecheck and workspace regressions, inspect the tarball, and verify an external TypeScript/Node consumer. Review the dependency audit because manifests and lockfiles changed. | **Pending.** |
+   | **1 — Rust pipeline core** | Depend directly on the Rust CSV crate; compile/validate job configuration once; map CSV records to entity properties; validate scalar values; classify ordered rules; form bounded action chunks; enforce in-flight limits; retain source positions and report partial results. | **Validated.** |
+   | **2 — NAPI interoperability** | Open/read/complete/cancel/close operations run as NAPI tasks; use a cooperative cancellation flag; return bounded work and reports across the binding boundary. | **Validated.** |
+   | **3 — TypeScript API and dispatchers** | Expose `executeBatch`, validate public options, map Core schema/contracts, invoke injected database and API dispatchers, enforce explicit error policies, preserve API results and the original abort reason. | **Validated.** |
+   | **4 — Security, packaging, and consumer validation** | Run focused adversarial tests, package/build/typecheck and workspace regressions, inspect the tarball, and verify an external TypeScript/Node consumer. Review the dependency audit because manifests and lockfiles changed. | **In progress.** |
    | **5 — Future approved extensions** | Evaluate additional source crates, richer rule operators, DB bulk APIs, and streaming report sinks only with a separately approved contract. | **Not started.** |
 
-   ### Current phase — Phase 3: integration and verification
+   ### Phase 3 — Integration and verification
 
    Work in this phase adds the Rust crate `tyorm-batch`, the npm package `@tyorm/batch`, and Core's public batch contract exports. The Rust session owns record processing and work admission.    Each dispatch slot is reserved by Rust before TypeScript invokes a dispatcher; configured `concurrency` therefore cannot be exceeded by the public scheduler. Database requests contain property-keyed values and are passed to `BatchDbExecutor`; SQL and transaction policy stay outside the batch engine.
 
@@ -149,18 +149,12 @@ sequenceDiagram
    - A dispatcher failure reported only for a whole chunk produces chunk-level error data and `UNKNOWN` item outcomes for that chunk. It does not invent per-item failures.
    - Automatic retries, global transaction atomicity, compensation, and exactly-once execution are out of scope.
 
-   #### Validation state and pending errors
+   #### Validation on 2026-12-02
 
-   At the last recorded check, five Rust unit tests passed and the batch Rust release addon had built. The TypeScript package typecheck passed before the newest report/metrics edits. A combined native-build/TypeScript-test command was interrupted before its test result was collected; it is **not** counted as a pass or failure.
+   Phase 3 passed Rust formatting and Clippy, five Rust tests, the rebuilt NAPI addon, the TypeScript build and typecheck, and ten TypeScript tests. The workspace typecheck and regression passed after rebuilding the local CSV addon.
 
-   Pending before Phase 3 can close:
+   Phase 4 is in progress. The workspace lockfile changes were reviewed and pnpm audit reported no known vulnerabilities. The packed ESM API compiled and ran in an external Node.js 24 consumer on Windows x64. Broader adversarial and platform validation remains pending. Batch integration used injected dispatchers.
 
-   1. Re-run `cargo fmt --all -- --check`, `cargo test -p tyorm-batch`, and `cargo clippy -p tyorm-batch --all-targets -- -D warnings` against the current tree.
-   2. Rebuild the native addon and rerun `pnpm --filter @tyorm/batch typecheck`, `pnpm --filter @tyorm/batch test:typescript`, and `pnpm --filter @tyorm/batch build`.
-   3. Resolve any failures found by the unverified TypeScript integration suite, especially cancellation while a dispatcher is active, fail-fast queue accounting, and work/result decoding.
-   4. Run Core batch-contract typecheck/tests and the relevant workspace checks.
-   5. Run `pnpm audit` because the new package changed dependency manifests and lockfiles; inspect the lockfile regeneration and report registry limitations.
-   6. Inspect the packed package and validate its public ESM API from an external consumer. No SQL Server/PostgreSQL/MySQL/SQLite integration has been run for this module; database dispatchers are injected and these tests are not a substitute for driver-specific batch execution.
 
    The batch report currently retains per-item outcomes and chunk summaries in memory. Input reading and work admission are bounded, but report memory grows with the number of input rows. A streaming report sink is a future design decision, not an MVP guarantee.
 

@@ -67,7 +67,7 @@ describe('executeBatch', () => {
         const path = await createCsv(
             'id,name,operation\n1,Alice,INSERT\n2,Bob,API\n3,Cara,UPSERT\n4,,UPSERT\n',
         );
-        const databaseCalls: BatchDbMutationRequest[] = [];
+        const databaseCalls: BatchDbMutationRequest<unknown>[] = [];
         const database: BatchDbExecutor = {
             async executeBatchMutation(request) {
                 databaseCalls.push(request);
@@ -107,7 +107,7 @@ describe('executeBatch', () => {
         });
 
         expect(databaseCalls.map((call) => call.action)).toEqual(['INSERT', 'UPSERT']);
-        expect(databaseCalls[0]?.records[0]?.values).toEqual({ name: 'Alice', operation: 'INSERT' });
+        expect(databaseCalls[0]?.records[0]?.values).toEqual({ id: 1, name: 'Alice', operation: 'INSERT' });
         expect(databaseCalls[1]?.records[0]?.key).toEqual({ id: 3 });
         expect(report.metrics.totalRead).toBe(4);
         expect(report.metrics.validCount).toBe(3);
@@ -115,7 +115,7 @@ describe('executeBatch', () => {
         expect(report.metrics.upsertedCount).toBe(1);
         expect(report.metrics.apiDispatchedCount).toBe(1);
         expect(report.metrics.rejectedCount).toBe(1);
-        expect(report.items.find((item) => item.recordIndex === 2)?.sourcePosition.lineStart).toBe(3n);
+        expect(report.items.find((item) => item.recordIndex === 2)?.sourcePosition?.lineStart).toBe(3n);
         expect(report.items.find((item) => item.recordIndex === 4)?.status).toBe('REJECTED');
         expect(report.chunks.find((chunk) => chunk.action === 'API')?.result).toEqual([
             { accepted: true },
@@ -230,7 +230,10 @@ describe('executeBatch', () => {
             dispatchers: { database },
             signal: controller.signal,
         });
-        await started;
+        await Promise.race([
+            started,
+            execution.then(() => { throw new Error('Batch completed before dispatch started.'); }),
+        ]);
         controller.abort(reason);
         releaseDispatch?.();
 
