@@ -8,6 +8,21 @@ export type MutationQuery =
     | { readonly kind: 'delete'; readonly entity: EntityTarget; readonly key: Values }
     | { readonly kind: 'save'; readonly entity: EntityTarget; readonly values: Values };
 
+export interface SaveManyQuery {
+    readonly kind: 'save-many';
+    readonly entity: EntityTarget;
+    readonly rows: readonly Values[];
+}
+
+export interface ResolvedSaveMany {
+    readonly table: string;
+    readonly schema: string | undefined;
+    readonly columns: readonly string[];
+    readonly rows: readonly (readonly unknown[])[];
+    readonly conflictColumns: readonly string[];
+    readonly updateColumns: readonly string[];
+}
+
 interface Binding {
     readonly column: string;
     readonly value: unknown;
@@ -34,8 +49,8 @@ export type ResolvedMutation =
         readonly assignments: readonly Binding[];
     });
 
-export function resolveMutation(model: OrmMetadataModel, query: MutationQuery): ResolvedMutation {
-    const { entity } = model.getEntity(query.entity);
+function mutationMetadata(model: OrmMetadataModel, entityTarget: EntityTarget) {
+    const { entity } = model.getEntity(entityTarget);
     const keys = entity.primaryKeys;
     const columns = new Map<string, ColumnMetadata>();
     for (const column of [...keys, ...entity.columns]) {
@@ -54,6 +69,11 @@ export function resolveMutation(model: OrmMetadataModel, query: MutationQuery): 
         }))
     };
 
+    return { keys, columns, target };
+}
+
+export function resolveMutation(model: OrmMetadataModel, query: MutationQuery): ResolvedMutation {
+    const { keys, columns, target } = mutationMetadata(model, query.entity);
     switch (query.kind) {
         case 'insert':
             return { ...target, kind: 'insert', values: insertBindings(query.values, columns, keys), primaryKeys: keys };
@@ -70,6 +90,40 @@ export function resolveMutation(model: OrmMetadataModel, query: MutationQuery): 
         default:
             throw new Error('Unsupported mutation kind.');
     }
+}
+
+export function resolveSaveMany(model: OrmMetadataModel, query: SaveManyQuery): ResolvedSaveMany {
+    const { keys, columns: metadata, target } = mutationMetadata(model, query.entity);
+    const resolveRow = (values: Values) => {
+        const resolved = resolveSave(values, target, metadata, keys);
+        if (resolved.kind !== 'upsert') {
+            throw new Error('SaveMany requires assigned primary keys.');
+        }
+        return resolved;
+    };
+    const [first, ...remaining] = query.rows;
+    if (first === undefined) throw new Error('SaveMany requires at least one row.');
+    const initial = resolveRow(first);
+    const columns = initial.values.map(({ column }) => column);
+    const updateColumns = initial.assignments.map(({ column }) => column);
+    if (updateColumns.some(column => !columns.includes(column))) {
+        throw new Error('SaveMany requires updatable values to be insertable.');
+    }
+    const rows = [initial.values.map(({ value }) => value)];
+    for (const values of remaining) {
+        const row = resolveRow(values);
+        const bindings = new Map(row.values.map(({ column, value }) => [column, value]));
+        if (bindings.size !== columns.length || columns.some(column => !bindings.has(column))
+            || row.assignments.length !== updateColumns.length
+            || row.assignments.some(({ column }, index) => column !== updateColumns[index])) {
+            throw new Error('SaveMany requires identical insert and update columns in every row.');
+        }
+        rows.push(columns.map(column => bindings.get(column)));
+    }
+    return {
+        table: initial.table, schema: initial.schema, columns, rows,
+        conflictColumns: initial.conflictColumns, updateColumns
+    };
 }
 
 function resolveSave(

@@ -713,6 +713,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "tyorm-batch"
+version = "0.1.0"
+dependencies = [
+ "napi",
+ "napi-build",
+ "napi-derive",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tyorm-batch-csv",
+]
+
+[[package]]
 name = "tyorm-batch-csv"
 version = "0.1.0"
 dependencies = [

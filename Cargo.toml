@@ -1,6 +1,7 @@
 [workspace]
 members = [
-    "packages/batch-sources/csv"
+    "packages/batch-sources/csv",
+    "packages/batch"
 ]
 resolver = "3"
 

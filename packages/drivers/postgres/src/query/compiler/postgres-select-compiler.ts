@@ -7,6 +7,7 @@ import type {
     SqlDialect,
     ResolvedSelectQuery,
     ResolvedMutation,
+    ResolvedSaveMany,
     ResolvedJoin,
     ResolvedJoinCondition,
     ResolvedJoinColumn
@@ -174,6 +175,25 @@ export class PostgresSelectCompiler implements SqlCompiler {
                 break;
         }
         if (returning.length > 0) sql += ` RETURNING ${returning.join(', ')}`;
+        return Object.freeze({ sql, parameters: context.getParameters() });
+    }
+
+    compileSaveMany(query: ResolvedSaveMany): CompiledQuery {
+        const maxParameters = 65_535;
+        if (query.rows.length * query.columns.length > maxParameters) {
+            throw new Error('SaveMany exceeds the PostgreSQL parameter limit of 65535; use smaller batches.');
+        }
+        const context = new PostgresCompilationContext({}, this.dialect);
+        const quote = (name: string) => this.dialect.quoteIdentifier(name);
+        const table = query.schema === undefined ? quote(query.table) : `${quote(query.schema)}.${quote(query.table)}`;
+        const columns = query.columns.map(quote).join(', ');
+        const conflict = query.conflictColumns.map(quote).join(', ');
+        const values = query.rows.map(row => `(${row.map(value => context.bindValue(value)).join(', ')})`);
+        const assignments = (query.updateColumns.length === 0 ? query.conflictColumns.slice(0, 1) : query.updateColumns)
+            .map(quote)
+            .map(column => `${column} = EXCLUDED.${column}`)
+            .join(', ');
+        const sql = `INSERT INTO ${table} (${columns}) VALUES ${values.join(', ')} ON CONFLICT (${conflict}) DO UPDATE SET ${assignments}`;
         return Object.freeze({ sql, parameters: context.getParameters() });
     }
 

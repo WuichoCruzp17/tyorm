@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Column, Entity, OrmMetadataModel, PrimaryKey, getEntityMetadata } from '../src';
-import { resolveMutation } from '../src/query/mutation';
+import { resolveMutation, resolveSaveMany } from '../src/query/mutation';
 
 @Entity({ name: 'documents', schema: 'app' })
 class Document {
@@ -96,5 +96,25 @@ describe('save resolution', () => {
         });
         expect(() => resolveMutation(settings, { kind: 'save', entity: Setting, values: {} }))
             .toThrow('requires an insertable value for primary key');
+    });
+});
+
+describe('resolveSaveMany', () => {
+    it('orders row values by physical column and keeps the same update shape', () => {
+        const settings = new OrmMetadataModel([getEntityMetadata(Setting)]);
+        const query = { kind: 'save-many', entity: Setting, rows: [
+            { key: 'locale', value: 'es' }, { value: 'UTC', key: 'timezone' }
+        ] } as const;
+        expect(resolveSaveMany(settings, query)).toMatchObject({
+            columns: ['setting_key', 'value'],
+            rows: [['locale', 'es'], ['timezone', 'UTC']],
+            conflictColumns: ['setting_key'],
+            updateColumns: ['value']
+        });
+        expect(() => resolveSaveMany(settings, { ...query, rows: [{ key: 'locale' }, query.rows[1]] }))
+            .toThrow('identical insert and update columns');
+        expect(() => resolveSaveMany(model, {
+            kind: 'save-many', entity: Document, rows: [{ tenant: 1, title: 'Generated' }]
+        })).toThrow('assigned primary keys');
     });
 });

@@ -21,6 +21,7 @@ export interface BatchEntityColumnSchema {
 export interface BatchEntitySchema {
     readonly entityName: string;
     readonly tableName: string;
+    readonly schema?: string;
     readonly columns: readonly BatchEntityColumnSchema[];
     readonly primaryKeys: readonly string[];
 }
