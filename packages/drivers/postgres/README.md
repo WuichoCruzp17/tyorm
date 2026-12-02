@@ -70,3 +70,7 @@ Database integrations are excluded by default. To enable them, first verify that
 Connection pools, connection classes, and compiler helper classes are internal package details.
 
 The public exports are `postgresProvider`, `PostgreSQLDriver`, `PostgresSelectCompiler`, and `TransactionOutcomeUnknownError`. Use the provider by default; construct the driver or compiler directly only for advanced integrations.
+
+## Batch upserts
+
+`Repository.saveMany(rows)` sends one parameterized PostgreSQL upsert and returns the affected row count. Use assigned primary keys and the same insert and update columns in every row. Supply each primary key once per call and limit each batch to 65,535 parameters. An empty array returns zero. When splitting input across calls, use a DataSource transaction if those calls must commit together.

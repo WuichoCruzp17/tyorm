@@ -71,7 +71,9 @@ export type {
 } from './query/compiler';
 export type {
     MutationQuery,
-    ResolvedMutation
+    ResolvedMutation,
+    SaveManyQuery,
+    ResolvedSaveMany
 } from './query/mutation';
 export {
     executeDtoQuery,
@@ -87,3 +89,41 @@ export * from './data-source';
 export * from './repository';
 export { Repository as ReadRepository } from './repository';
 export { RepositoryDecorator } from './repository-decorator';
+
+export type {
+    BatchScalarDataType,
+    BatchEntityColumnSchema,
+    BatchEntitySchema
+} from './batch/contracts/batch-entity-schema.contract';
+export type {
+    BatchActionType,
+    ExecutableBatchAction,
+    ClassifiedBatchItem,
+    BatchChunk
+} from './batch/contracts/batch-classification.contract';
+export type {
+    BatchFailureStage,
+    BatchExecutionStatus,
+    BatchExecutionMetrics,
+    BatchExecutionReport,
+    BatchItemOutcomeStatus,
+    BatchSourcePosition,
+    BatchStructuredError,
+    BatchItemOutcome,
+    BatchExecutionError,
+    BatchChunkOutcome
+} from './batch/contracts/batch-report.contract';
+export type {
+    RowAnomalySeverity,
+    RowAnomalyCode,
+    RowAnomaly,
+    RawBatchRecord
+} from './batch/contracts/batch-source-record.contract';
+export type {
+    BatchDbAction,
+    BatchDbMutationRecord,
+    BatchDbMutationRequest,
+    BatchDbMutationResult,
+    BatchDbExecutor,
+    ExternalApiClient
+} from './batch/contracts/batch-executor.contract';

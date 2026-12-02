@@ -32,7 +32,7 @@ flowchart TD
 
 - `@tyorm/core` owns ORM metadata, SQL compilation/parameterization and transaction semantics. PostgreSQL driver owns database-specific execution.
 - CSV owns file decoding, parsing, structural validation, normalization, anomaly reporting, chunking and traceability. It must not perform business classification, SQL writes or API calls.
-- Future `@tyorm/batch` orchestrates validation, classification (INSERT/UPDATE/UPSERT/API/REJECT), scheduling, bounded concurrency and routing. SQL remains delegated to TypeScript ORM; external API operations use injected clients. This is planned architecture, not implemented functionality.
+- `@tyorm/batch` is under active MVP implementation in `packages/batch`. Its Rust engine consumes this crate directly and owns validation, classification (INSERT/UPDATE/UPSERT/API/REJECT), bounded scheduling, cancellation and reporting. TypeScript dispatchers delegate database operations to Core and external API work to injected clients. Check `packages/batch/README.md` for current phase status; do not assume the package is release-ready.
 - Rust core must remain independent of NAPI. TypeScript facade must hide native transport details. Use pull-based streaming, no implicit prefetch or unbounded queues.
 - Cancellation is cooperative, not forced thread interruption. Cancelling CSV does not roll back a database transaction or abort an unrelated API request.
 

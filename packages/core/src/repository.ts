@@ -2,7 +2,7 @@ import type { QueryResult } from './drivers';
 import type { EntityMetadata } from './metadata';
 import {
     and, column, count, eq, literal,
-    type MutationQuery, type QueryPredicate, type QueryValue, type SelectItem, type SelectQuery
+    type MutationQuery, type SaveManyQuery, type QueryPredicate, type QueryValue, type SelectItem, type SelectQuery
 } from './query';
 
 type KeyValue = NonNullable<QueryValue>;
@@ -20,7 +20,7 @@ export interface FindAllOptions<Entity> {
 }
 
 type Execute = ((query: SelectQuery) => Promise<QueryResult>) & {
-    readonly mutation?: (query: MutationQuery) => Promise<QueryResult>;
+    readonly mutation?: (query: MutationQuery | SaveManyQuery) => Promise<QueryResult>;
 };
 
 const SOURCE_ALIAS = 'entity';
@@ -42,10 +42,7 @@ export class Repository<
         const selections = this.entitySelections().map(selection => ({
             ...selection, alias: selection.expression.property
         }));
-        const values = Object.fromEntries(selections.flatMap(({ alias }) => {
-            const value: unknown = Reflect.get(entity, alias);
-            return value === undefined ? [] : [[alias, value]];
-        }));
+        const values = this.saveValues(entity);
         const { rows } = await this.execute.mutation({
             kind: 'save', entity: this.metadata.target, values
         });
@@ -54,6 +51,27 @@ export class Repository<
             throw new Error('Save did not return a row. The entity may no longer exist.');
         }
         return this.materialize(row, selections);
+    }
+
+    async saveMany(entities: readonly Partial<Entity>[]): Promise<number> {
+        if (entities.length === 0) return 0;
+        if (this.execute.mutation === undefined) {
+            throw new Error('Repository requires a mutation executor to save.');
+        }
+        const { affectedRows } = await this.execute.mutation({
+            kind: 'save-many',
+            entity: this.metadata.target,
+            rows: entities.map(entity => this.saveValues(entity))
+        });
+        if (affectedRows === null) throw new Error('SaveMany requires an affected row count.');
+        return affectedRows;
+    }
+
+    private saveValues(entity: Partial<Entity>): Record<string, unknown> {
+        return Object.fromEntries(this.entitySelections().flatMap(({ expression }) => {
+            const value: unknown = Reflect.get(entity, expression.property);
+            return value === undefined ? [] : [[expression.property, value]];
+        }));
     }
 
     async findById(id: Id): Promise<Entity | null> {

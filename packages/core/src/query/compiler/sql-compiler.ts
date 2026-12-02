@@ -6,7 +6,7 @@ import type {
     CompiledQuery
 } from './compiled-query';
 
-import type { ResolvedMutation } from '../mutation';
+import type { ResolvedMutation, ResolvedSaveMany } from '../mutation';
 
 import type { QueryValue } from '../ast';
 import type { ColumnType } from '../../metadata';
@@ -38,6 +38,7 @@ export interface SqlCompiler {
     compileProcedure?(call: ProcedureCall): CompiledQuery;
     compileFunction?(call: FunctionCall): CompiledQuery;
     compileMutation?(query: ResolvedMutation): CompiledQuery;
+    compileSaveMany?(query: ResolvedSaveMany): CompiledQuery;
 
     compile(
         query: ResolvedSelectQuery,

@@ -1,6 +1,6 @@
 # TyORM Batch Architecture
 
-This document describes the clean architecture, package boundaries, and execution flow for batch processing in **TyORM**. The design separates high-throughput ingestion and orchestration in **Rust** from entity metadata resolution, parameterized SQL compilation, and transaction management in **TypeScript**.
+This document describes the architecture, package boundaries, execution flow, and incremental delivery plan for batch processing in **TyORM**. The batch engine owns streaming validation, classification, bounded scheduling, cancellation, and reporting in Rust. TypeScript supplies the public API and injected execution dispatchers; Core and database drivers retain SQL generation, connection, and transaction ownership.
 
 ## 1. Architectural Principles
 
@@ -26,10 +26,10 @@ packages/
 
 | Package | Runtime | Primary Responsibilities |
 | :--- | :--- | :--- |
-| **`@tyorm/core`** | TypeScript | Exports serializable entity schemas from `OrmMetadataModel`, defines shared batch contracts, compiles parameterized SQL per dialect, and manages connection pools and transactions. |
+| **`@tyorm/core`** | TypeScript | Defines shared batch contracts, compiles parameterized SQL per dialect, and manages connection pools and transactions. |
 | **`@tyorm/drivers/*`** | TypeScript | Executes compiled single and multi-row mutations over active database connections (`PostgreSQL`, `MySQL`, `SQLite`, `SQL Server`). |
 | **`@tyorm/batch-csv`** | Rust | **First line of defense.** Streams CSV input with backpressure, detects formatting/encoding errors, normalizes values, and flags suspicious characters or structural anomalies with exact line traceability. |
-| **`@tyorm/batch`** | Rust | **Central orchestrator.** Evaluates business rules against the entity schema, classifies records by action, partitions work into bounded chunks, controls concurrency, and compiles the final execution report. |
+| **`@tyorm/batch`** | Rust + TypeScript | Rust reads the CSV crate directly, validates and classifies records, applies backpressure and concurrency limits, and records outcomes. TypeScript adapts chunks to injected Core database/API dispatchers and exposes the public package API. |
 
 ## 3. Batch Pipeline Diagram
 
@@ -116,7 +116,76 @@ sequenceDiagram
 3. **Validation, Classification & Chunking (`@tyorm/batch`):**
    The Rust batch engine validates incoming records against business rules and the entity schema. Valid records are classified into operational buckets (`INSERT`, `UPDATE`, `UPSERT`, or `API`), while invalid records are routed to `REJECT`. Items are grouped into size-bounded chunks calibrated to database parameter limits and concurrency settings.
 4. **Target Execution (`@tyorm/core` + Drivers & Injected API Client):**
-   * **Database Path:** Clean chunks return to TypeScript, where `@tyorm/core` and the selected driver compile parameterized SQL statements and execute them—optionally wrapped in a single managed transaction (`DataSource.transaction`) for atomic rollback guarantees.
+   * **Database Path:** Chunks return to TypeScript through the NAPI boundary; the injected dispatcher delegates SQL generation and database operations to Core/drivers. Transaction ownership remains with that dispatcher/Core. This package does not promise global transaction atomicity.
    * **External API Path:** Chunks marked for external synchronization are dispatched through the caller-supplied API client under the same concurrency and error-handling policy (`FAIL_FAST` or `CONTINUE_ON_ERROR`).
 5. **Consolidated Reporting:**
-   Once all streams and chunks settle, `@tyorm/batch` aggregates metrics (total read, inserted, updated, API-dispatched, rejected, and failed counts) alongside per-item failure diagnostics with source line traceability.
+   Once started dispatches settle, `@tyorm/batch` returns metrics and per-item outcomes with exact source positions. A rejected chunk-level dispatch is recorded as `UNKNOWN` for its items, not as a fabricated per-row failure. Queued work stopped by fail-fast or cancellation is `UNDISPATCHED`; fatal job errors and chunk errors remain distinct.
+
+   ## 5. Delivery phases
+
+   The package is delivered incrementally. A phase is not considered complete until its listed validations have passed; implementation progress is not release readiness.
+
+   | Phase | Deliverable | Status |
+   | :--- | :--- | :--- |
+   | **0 — Contracts and execution semantics** | Agree on the Rust/TypeScript boundary, declarative rule operators, error policies, cancellation, reporting, and explicit non-goals. | **Complete** — requirements confirmed with the maintainer on 2026-12-01. |
+   | **1 — Rust pipeline core** | Depend directly on the Rust CSV crate; compile/validate job configuration once; map CSV records to entity properties; validate scalar values; classify ordered rules; form bounded action chunks; enforce in-flight limits; retain source positions and report partial results. | **Validated.** |
+   | **2 — NAPI interoperability** | Open/read/complete/cancel/close operations run as NAPI tasks; use a cooperative cancellation flag; return bounded work and reports across the binding boundary. | **Validated.** |
+   | **3 — TypeScript API and dispatchers** | Expose `executeBatch`, validate public options, map Core schema/contracts, invoke injected database and API dispatchers, enforce explicit error policies, preserve API results and the original abort reason. | **Validated.** |
+   | **4 — Security, packaging, and consumer validation** | Run focused adversarial tests, package/build/typecheck and workspace regressions, inspect the tarball, and verify an external TypeScript/Node consumer. Review the dependency audit because manifests and lockfiles changed. | **Validated on Windows x64.** |
+   | **5 — String rule operators** | Add `startsWith`, `endsWith`, and `contains` for the first functional version. | **Validated.** |
+
+   ### Phase 3 — Integration and verification
+
+   Work in this phase adds the Rust crate `tyorm-batch`, the npm package `@tyorm/batch`, and Core's public batch contract exports. The Rust session owns record processing and work admission.    Each dispatch slot is reserved by Rust before TypeScript invokes a dispatcher; configured `concurrency` therefore cannot be exceeded by the public scheduler. Database requests contain property-keyed values and are passed to `BatchDbExecutor`; SQL and transaction policy stay outside the batch engine.
+
+   #### Accepted MVP semantics
+
+   - Rules are evaluated in declaration order; the first matching rule wins, otherwise `defaultAction` applies.
+   - The supported operators are `equals`, `notEquals`, `in`, `notIn`, `exists`, `notExists`, `isEmpty`, `isNotEmpty`, `startsWith`, `endsWith`, and `contains`. String comparisons and pattern matching are case-sensitive. An empty pattern matches any present string. The pattern operators return false for missing fields. The rule evaluator performs no trim, case normalization, coercion, or null conversion. Missing and empty fields differ; `notEquals`/`notIn` do not match a missing field.
+   - Rule/operator fields and operands are validated at job initialization. Invalid configuration stops before record processing.
+   - Structural/source and schema validation failures become explicit `REJECTED` item outcomes and do not count as dispatcher failures. An explicit `REJECT` action is likewise a rejection, not a dispatch error.
+   - `CONTINUE_ON_ERROR` admits later work after recoverable dispatcher failures. `FAIL_FAST` stops reading/admitting work after the first observed dispatch failure and marks already-queued, unstarted work `UNDISPATCHED`. Already-started dispatches settle before the final report.
+   - `AbortSignal` cooperatively stops further reads/admission. Queued unstarted work is not dispatched. Started dispatches are awaited; cancellation does not interrupt remote operations or roll back writes. The report retains the original `signal.reason`.
+   - A dispatcher failure reported only for a whole chunk produces chunk-level error data and `UNKNOWN` item outcomes for that chunk. It does not invent per-item failures.
+   - Automatic retries, global transaction atomicity, compensation, and exactly-once execution are out of scope.
+
+   #### Validation on 2026-12-02
+
+   Phase 3 passed Rust formatting and Clippy, five Rust tests, the rebuilt NAPI addon, the TypeScript build and typecheck, and ten TypeScript tests. The workspace typecheck and regression passed after rebuilding the local CSV addon.
+
+   Phase 4 verified invalid dispatcher responses and CSV header rejection. The 5 Rust and 15 TypeScript batch tests, workspace regressions, strict typechecking, and pnpm audit passed. The inspected tarball included the ESM facade, declarations, and Windows x64 binary. A fresh external Node.js 24.22.3 installation typechecked and processed a CSV through the packed API. Other native targets and real database dispatch remain unverified.
+
+
+   Phase 5 passed the native and TypeScript build, Rust formatting, Clippy, workspace typechecking, six Rust tests and sixteen TypeScript tests. Additional source adapters and streaming reports are deferred. Core and drivers own native bulk database operations.
+
+   The batch report currently retains per-item outcomes and chunk summaries in memory. Input reading and work admission are bounded, but report memory grows with the number of input rows. A streaming report sink is a future design decision, not an MVP guarantee.
+
+   ## 6. Public TypeScript usage (MVP)
+
+   ```ts
+   import { executeBatch } from '@tyorm/batch';
+   import type { BatchEntitySchema, BatchDbExecutor } from '@tyorm/core';
+
+   const report = await executeBatch({
+       source: { type: 'csv', path: './users.csv' },
+       schema: userBatchSchema satisfies BatchEntitySchema,
+       rules: [
+           {
+               id: 'api-sync',
+               condition: { operator: 'equals', field: 'operation', value: 'API' },
+               action: 'API',
+           },
+       ],
+       defaultAction: 'UPSERT',
+       chunkSize: 500,
+       concurrency: 4,
+       errorPolicy: 'CONTINUE_ON_ERROR',
+       dispatchers: {
+           database: databaseBatchExecutor satisfies BatchDbExecutor,
+           api: apiBatchClient,
+       },
+       signal: abortController.signal,
+   });
+   ```
+
+   Batch rule fields and CSV headers use Core entity **property names**, not physical SQL column names. A configured `CsvReaderOptions.trim` may normalize source values before they reach the rule evaluator; the evaluator itself never trims or normalizes. CSV field conversion for supported scalar types occurs in the Rust batch engine, while unsupported/custom data types remain strings for the dispatcher to handle.
