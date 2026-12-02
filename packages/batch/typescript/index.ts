@@ -10,3 +10,5 @@ export {
     BatchProtocolError,
     BatchSourceError,
 } from './errors/batch-errors.js';
+
+export { batchNativeAllocatedBytes } from './native/native-batch-session.js';

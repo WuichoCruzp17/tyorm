@@ -10,9 +10,8 @@ use crate::engine::{BatchEngine, BatchEngineError, BatchWorkCompletion};
 
 #[derive(Clone)]
 pub struct BatchSessionHandle {
-    engine: Arc<Mutex<BatchEngine>>,
+    engine: Arc<Mutex<Option<BatchEngine>>>,
     cancellation: Arc<AtomicBool>,
-    closed: Arc<AtomicBool>,
 }
 
 impl BatchSessionHandle {
@@ -30,9 +29,8 @@ impl BatchSessionHandle {
                 Error::from_reason(format!("{prefix}{message}"))
             })?;
         Ok(Self {
-            engine: Arc::new(Mutex::new(engine)),
+            engine: Arc::new(Mutex::new(Some(engine))),
             cancellation,
-            closed: Arc::new(AtomicBool::new(false)),
         })
     }
 
@@ -41,7 +39,10 @@ impl BatchSessionHandle {
             .engine
             .lock()
             .map_err(|_| Error::from_reason("Batch session mutex is poisoned"))?;
-        operation(&mut engine)
+        let engine = engine
+            .as_mut()
+            .ok_or_else(|| Error::from_reason("Batch session is closed"))?;
+        operation(engine)
     }
 
     fn cancel(&self) -> Result<()> {
@@ -54,11 +55,13 @@ impl BatchSessionHandle {
 
     fn close(&self) -> Result<()> {
         self.cancellation.store(true, Ordering::Release);
-        self.with_engine(|engine| {
-            engine.close();
-            self.closed.store(true, Ordering::Release);
-            Ok(())
-        })
+        let engine = self
+            .engine
+            .lock()
+            .map_err(|_| Error::from_reason("Batch session mutex is poisoned"))?
+            .take();
+        drop(engine);
+        Ok(())
     }
 }
 

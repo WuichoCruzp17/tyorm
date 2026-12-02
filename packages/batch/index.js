@@ -836,6 +836,7 @@ function __napiStampBindingTarget(exportsObject, target) {
 module.exports.__napiBindingTarget = __napiStampBindingTarget(nativeBinding, __napiLoadedBindingTarget)
 module.exports = nativeBinding
 module.exports.NativeBatchSession = nativeBinding.NativeBatchSession
+module.exports.batchNativeAllocatedBytes = nativeBinding.batchNativeAllocatedBytes
 module.exports.batchVersion = nativeBinding.batchVersion
 module.exports.NativeCsvSession = nativeBinding.NativeCsvSession
 module.exports.batchCsvVersion = nativeBinding.batchCsvVersion

@@ -2,7 +2,7 @@ import { createServer, type ServerResponse } from 'node:http';
 import { mkdtemp, open, rmdir, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BatchConfigurationError, BatchSourceError } from '@tyorm/batch';
+import { batchNativeAllocatedBytes, BatchConfigurationError, BatchSourceError } from '@tyorm/batch';
 import { DataSource } from '@tyorm/core';
 import { postgresProvider } from '@tyorm/postgres';
 import { Customer } from './customer.js';
@@ -43,7 +43,38 @@ const databaseFailureReasons: Readonly<Record<string, string>> = {
     ECONNREFUSED: 'No se pudo conectar a PostgreSQL.',
 };
 
-function summarizeImport(report: Awaited<ReturnType<typeof importCustomers>>): string {
+function readMemory() {
+    const { heapUsed, rss } = process.memoryUsage();
+    return { rustAllocatedBytes: batchNativeAllocatedBytes(), jsHeapUsedBytes: heapUsed, processRssBytes: rss };
+}
+
+async function measureImport(run: () => ReturnType<typeof importCustomers>) {
+    const start = readMemory();
+    let peakSampled = start;
+    const sample = () => {
+        const current = readMemory();
+        peakSampled = {
+            rustAllocatedBytes: Math.max(peakSampled.rustAllocatedBytes, current.rustAllocatedBytes),
+            jsHeapUsedBytes: Math.max(peakSampled.jsHeapUsedBytes, current.jsHeapUsedBytes),
+            processRssBytes: Math.max(peakSampled.processRssBytes, current.processRssBytes),
+        };
+        return current;
+    };
+
+    const timer = setInterval(sample, 100);
+    try {
+        const report = await run();
+        const end = sample();
+        return { report, memory: { start, peakSampled, end } };
+    } finally {
+        clearInterval(timer);
+    }
+}
+
+const formatMiB = (bytes: number) => (bytes / (1024 * 1024)).toFixed(2);
+
+
+function summarizeImport({ report, memory }: Awaited<ReturnType<typeof measureImport>>): string {
     const { metrics, errors } = report;
     const lines = [`Estado: ${report.status}`];
     const failure = errors[0];
@@ -60,6 +91,13 @@ function summarizeImport(report: Awaited<ReturnType<typeof importCustomers>>): s
     lines.push(
         `Filas: leídas ${metrics.totalRead}, guardadas ${metrics.upsertedCount}, rechazadas ${metrics.rejectedCount}, resultado desconocido ${metrics.unknownCount}, sin despachar ${metrics.undispatchedCount}`,
         `Bloques: correctos ${metrics.chunksSucceeded}, fallidos ${metrics.chunksFailed}`,
+    );
+    const { start, peakSampled, end } = memory;
+    lines.push(
+        'Memoria de importación (MiB, inicio / pico muestreado / fin):',
+        `  Rust (asignaciones vivas): ${formatMiB(start.rustAllocatedBytes)} / ${formatMiB(peakSampled.rustAllocatedBytes)} / ${formatMiB(end.rustAllocatedBytes)}`,
+        `  JavaScript (heap usado): ${formatMiB(start.jsHeapUsedBytes)} / ${formatMiB(peakSampled.jsHeapUsedBytes)} / ${formatMiB(end.jsHeapUsedBytes)}`,
+        `  Proceso (RSS): ${formatMiB(start.processRssBytes)} / ${formatMiB(peakSampled.processRssBytes)} / ${formatMiB(end.processRssBytes)}`,
     );
     return lines.join('\n') + '\n';
 }
@@ -125,13 +163,15 @@ export function createImportServer(
             if (size === 0) return fail(400, 'empty_csv');
             if (controller.signal.aborted) return;
 
-            const report = await runImport(uploadPath, controller.signal);
+            const measured = await measureImport(() => runImport(uploadPath, controller.signal));
+            const { report, memory } = measured;
             const hasExecutionFailure = report.metrics.chunksFailed > 0
                 || report.errors.some((error) => error.stage === 'DB_EXECUTION');
             const status = hasExecutionFailure || report.status === 'FAILED' ? 500 : 200;
             const body = wantsJson ? {
                 status: report.status,
                 metrics: report.metrics,
+                memory,
                 errors: report.errors.slice(0, 100).map(({ scope, stage, code, chunkId }) => ({
                     scope, stage, code, chunkId,
                 })),
@@ -141,7 +181,7 @@ export function createImportServer(
                         status: item.status,
                         codes: item.errors?.map((error) => error.code),
                     })),
-            } : summarizeImport(report);
+            } : summarizeImport(measured);
             result = { status, body };
         } catch (error) {
             if (error instanceof BatchConfigurationError || error instanceof BatchSourceError) {

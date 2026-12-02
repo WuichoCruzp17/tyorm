@@ -10,6 +10,7 @@ import type {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { executeBatch } from '../typescript/index.js';
+import { batchNativeAllocatedBytes, NativeBatchSession } from '../index.js';
 import { BatchConfigurationError } from '../typescript/errors/batch-errors.js';
 
 const temporaryDirectories: string[] = [];
@@ -63,6 +64,35 @@ const schema: BatchEntitySchema = {
 };
 
 describe('executeBatch', () => {
+    it('frees native report storage when closing a session still referenced by JavaScript', async () => {
+        const rows = Array.from({ length: 2000 }, (_, index) => `${index},Customer,`).join('\n');
+        const path = await createCsv('id,name,operation\n' + rows + '\n');
+        const session = await NativeBatchSession.open(path, JSON.stringify({
+            version: 1,
+            schema,
+            rules: [],
+            defaultAction: 'REJECT',
+            chunkSize: 100,
+            concurrency: 1,
+            errorPolicy: 'FAIL_FAST',
+        }));
+
+        try {
+            expect(JSON.parse(await session.nextWork())).toEqual({ state: 'complete' });
+            expect(JSON.parse(await session.report()).items).toHaveLength(2000);
+            const withReport = batchNativeAllocatedBytes();
+
+            await session.close();
+
+            expect(withReport - batchNativeAllocatedBytes()).toBeGreaterThan(100_000);
+            await expect(session.report()).rejects.toThrow('Batch session is closed');
+        } finally {
+            await session.close();
+        }
+    });
+
+
+
     it('streams records into Core database and API dispatchers and preserves positions', async () => {
         const path = await createCsv(
             'id,name,operation\n1,Alice,INSERT\n2,Bob,API\n3,Cara,UPSERT\n4,,UPSERT\n',

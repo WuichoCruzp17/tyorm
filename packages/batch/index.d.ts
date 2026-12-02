@@ -19,6 +19,8 @@ export declare class NativeBatchSession {
   close(): Promise<void>
 }
 
+export declare function batchNativeAllocatedBytes(): number
+
 export declare function batchVersion(): string
 
 export declare class NativeCsvSession {

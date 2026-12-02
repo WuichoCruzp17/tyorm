@@ -147,3 +147,15 @@ Each invocation measures 20 cancellation/close cycles. The close measurement is 
 | closeAfterCancellation | 0.011–0.018 | 0.073 |
 
 These measurements do not bound cancellation latency during blocked I/O or worker saturation.
+
+## Comparing CSV ingestion and batch imports
+
+The customer import example measures memory from the start of Batch processing, after the HTTP upload, through report decoding. It takes snapshots before and after execution and samples every 100 ms during processing.
+
+| Metric | What it measures |
+| --- | --- |
+| Rust live allocations | Bytes currently requested from the instrumented allocator in the Batch addon, including Rust dependencies using that allocator. Excludes allocator overhead and memory allocated directly by other native libraries. |
+| JavaScript heap used | V8 heap used by the Node.js process, including allocations outside this import. |
+| Process RSS | Resident memory of Node.js and its native addons combined. This is the metric reported in the CSV benchmark tables. |
+
+The three readings describe different scopes. RSS includes overlapping memory, so the columns should not be added or subtracted to infer total Rust usage. Sampling can miss short peaks, including allocations during synchronous JSON decoding. JSON responses report bytes under `memory.start`, `memory.peakSampled`, and `memory.end`. The console displays MiB. Record the same sampling interval, runtime, input and chunk configuration when comparing imports.

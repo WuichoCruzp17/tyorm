@@ -95,10 +95,13 @@ export async function executeBatch(options: BatchJobOptions): Promise<BatchExecu
     try {
         const apiResults = new Map<string, unknown>();
         await runScheduler(session, options, apiResults);
+        options.signal?.removeEventListener('abort', onAbort);
         if (cancellationPromise !== undefined) {
             await cancellationPromise;
         }
-        const nativeReport = decodeReport(await session.report());
+        const serializedReport = await session.report();
+        await session.close();
+        const nativeReport = decodeReport(serializedReport);
         const chunks = nativeReport.chunks.map((chunk) => {
             const result = apiResults.get(chunk.chunkId);
             return result === undefined
@@ -112,8 +115,6 @@ export async function executeBatch(options: BatchJobOptions): Promise<BatchExecu
                 ? { cancellationReason: cancellationReason ?? options.signal.reason }
                 : {}),
         };
-        options.signal?.removeEventListener('abort', onAbort);
-        await session.close();
         return report;
     } catch (error) {
         options.signal?.removeEventListener('abort', onAbort);

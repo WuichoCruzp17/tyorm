@@ -37,6 +37,7 @@ test('accepts raw CSV over HTTP and returns validation results', async (context)
     const result: unknown = await response.json();
     assert.partialDeepStrictEqual(result, {
         metrics: { upsertedCount: 1, rejectedCount: 1 },
+
         issues: [{ line: '3' }],
     });
     assert.equal((await fetch(url, { method: 'POST', body: '{}' })).status, 415);
@@ -71,7 +72,8 @@ test('summarizes a failed block in plain text by default', async (context) => {
 
     assert.equal(response.status, 500);
     assert.equal(response.headers.get('content-type'), 'text/plain; charset=utf-8');
-    assert.equal(await response.text(), [
+    const summary = await response.text();
+    assert.equal(summary.split('\n').slice(0, 5).join('\n') + '\n', [
         'Estado: PARTIAL_SUCCESS',
         'Falló: DB_EXECUTION, bloque chunk-1',
         'Motivo: Permisos insuficientes en PostgreSQL. [42501]',
@@ -79,4 +81,7 @@ test('summarizes a failed block in plain text by default', async (context) => {
         'Bloques: correctos 0, fallidos 1',
         '',
     ].join('\n'));
+    assert.match(summary, /Rust \(asignaciones vivas\): \d+\.\d{2} \/ \d+\.\d{2} \/ \d+\.\d{2}/);
+    assert.match(summary, /JavaScript \(heap usado\): \d+\.\d{2}/);
+    assert.match(summary, /Proceso \(RSS\): \d+\.\d{2}/);
 });

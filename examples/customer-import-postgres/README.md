@@ -70,3 +70,7 @@ Este servidor local demuestra el flujo completo. Si lo integras en tu API, conse
 - La respuesta predeterminada es un resumen en texto con el estado, el motivo del fallo y las estadísticas. Envía `Accept: application/json` para obtener métricas y hasta 100 incidencias con líneas y códigos. HTTP 200 puede incluir filas rechazadas. Un fallo de escritura devuelve HTTP 500.
 
 `npm test` ejecuta las pruebas locales. La integración real se activa al definir `CUSTOMER_IMPORT_TEST_DATABASE=customer_import_test` y `CUSTOMER_IMPORT_TEST_PORT`, con `CUSTOMER_IMPORT_TEST_USER` y `CUSTOMER_IMPORT_TEST_PASSWORD` para la cuenta de prueba. Usa una base desechable en `127.0.0.1`, aplica la migración y deja la tabla vacía antes de ejecutar la prueba.
+
+### Medición de memoria
+
+El resumen muestra inicio, pico muestreado y fin en MiB para asignaciones vivas de Rust, heap usado por JavaScript y RSS del proceso. La medición toma muestras cada 100 ms durante Batch, desde que termina la carga HTTP hasta que TypeScript recibe el reporte. El JSON devuelve las mismas mediciones en bytes bajo `memory`. Si ya instalaste el ejemplo, recompila y vuelve a instalar el tarball de Batch para actualizar el addon. Consulta [la metodología de benchmarking](../../packages/batch-sources/csv/docs/BENCHMARKS.md#comparing-csv-ingestion-and-batch-imports).

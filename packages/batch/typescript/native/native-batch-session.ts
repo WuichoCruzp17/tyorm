@@ -1,5 +1,7 @@
 import { NativeBatchSession } from '../../index.js';
 
+export { batchNativeAllocatedBytes } from '../../index.js';
+
 export interface NativeBatchWorkSession {
     nextWork(): Promise<string>;
     completeWork(completionJson: string): Promise<void>;
