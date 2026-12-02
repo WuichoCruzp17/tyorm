@@ -2,7 +2,7 @@ import type { BatchActionType } from '@tyorm/core';
 
 export type BatchRuleCondition =
     | {
-        readonly operator: 'equals' | 'notEquals';
+        readonly operator: 'equals' | 'notEquals' | 'startsWith' | 'endsWith' | 'contains';
         readonly field: string;
         readonly value: string;
     }

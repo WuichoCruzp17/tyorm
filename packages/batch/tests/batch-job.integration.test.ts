@@ -290,6 +290,35 @@ describe('executeBatch', () => {
     });
 
 
+    it('dispatches using the first matching string pattern', async () => {
+        const path = await createCsv('id,name,operation\n1,Alpha,\n2,Beta,\n3,Gamma,\n4,alpha,\n');
+        const executeChunk = vi.fn(async () => []);
+
+        const report = await executeBatch({
+            source: { type: 'csv', path },
+            schema,
+            rules: [
+                { id: 'prefix', condition: { operator: 'startsWith', field: 'name', value: 'Al' }, action: 'API' },
+                { id: 'suffix', condition: { operator: 'endsWith', field: 'name', value: 'eta' }, action: 'API' },
+                { id: 'substring', condition: { operator: 'contains', field: 'name', value: 'amm' }, action: 'API' },
+                { id: 'fallback', condition: { operator: 'contains', field: 'name', value: 'ph' }, action: 'REJECT' },
+            ],
+            defaultAction: 'REJECT',
+            dispatchers: { api: { executeChunk } },
+        });
+
+        expect(executeChunk).toHaveBeenCalledWith(expect.objectContaining({
+            items: [
+                expect.objectContaining({ recordIndex: 1, ruleId: 'prefix' }),
+                expect.objectContaining({ recordIndex: 2, ruleId: 'suffix' }),
+                expect.objectContaining({ recordIndex: 3, ruleId: 'substring' }),
+            ],
+        }));
+        expect(report.metrics.apiDispatchedCount).toBe(3);
+        expect(report.items.find((item) => item.recordIndex === 4)?.status).toBe('REJECTED');
+    });
+
+
     it('rejects invalid rule configuration before opening the source', async () => {
         await expect(executeBatch({
             source: { type: 'csv', path: 'missing.csv' },

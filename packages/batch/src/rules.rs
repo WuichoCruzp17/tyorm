@@ -24,6 +24,9 @@ pub struct BatchRule {
 pub enum BatchRuleCondition {
     Equals { field: String, value: String },
     NotEquals { field: String, value: String },
+    StartsWith { field: String, value: String },
+    EndsWith { field: String, value: String },
+    Contains { field: String, value: String },
     In { field: String, values: Vec<String> },
     NotIn { field: String, values: Vec<String> },
     Exists { field: String },
@@ -37,6 +40,9 @@ pub enum BatchRuleCondition {
 pub enum BatchRuleOperator {
     Equals,
     NotEquals,
+    StartsWith,
+    EndsWith,
+    Contains,
     In,
     NotIn,
     Exists,
@@ -50,6 +56,9 @@ impl BatchRuleCondition {
         match self {
             Self::Equals { field, .. }
             | Self::NotEquals { field, .. }
+            | Self::StartsWith { field, .. }
+            | Self::EndsWith { field, .. }
+            | Self::Contains { field, .. }
             | Self::In { field, .. }
             | Self::NotIn { field, .. }
             | Self::Exists { field }
@@ -77,6 +86,15 @@ impl BatchRuleCondition {
             Self::NotEquals {
                 value: expected, ..
             } => value.is_some_and(|actual| actual != expected),
+            Self::StartsWith {
+                value: expected, ..
+            } => value.is_some_and(|actual| actual.starts_with(expected.as_str())),
+            Self::EndsWith {
+                value: expected, ..
+            } => value.is_some_and(|actual| actual.ends_with(expected.as_str())),
+            Self::Contains {
+                value: expected, ..
+            } => value.is_some_and(|actual| actual.contains(expected.as_str())),
             Self::In { values, .. } => {
                 value.is_some_and(|actual| values.iter().any(|expected| actual == expected))
             }
@@ -194,6 +212,34 @@ mod tests {
         ];
         for (condition, expected) in cases {
             assert_eq!(condition.matches(&fields), expected, "{condition:?}");
+        }
+    }
+
+    #[test]
+    fn matches_string_patterns_without_normalizing_or_matching_missing_fields() {
+        let fields = fields();
+        for (operator, matching, wrong_position) in [
+            ("startsWith", "Al", "ha"),
+            ("endsWith", "ha", "Al"),
+            ("contains", "lp", "hl"),
+        ] {
+            for (field, value, expected) in [
+                ("value", matching, true),
+                ("value", wrong_position, false),
+                ("value", &matching.to_uppercase(), false),
+                ("value", "", true),
+                ("empty", "", true),
+                ("empty", matching, false),
+                ("missing", "", false),
+            ] {
+                let condition: BatchRuleCondition = serde_json::from_value(serde_json::json!({
+                    "operator": operator,
+                    "field": field,
+                    "value": value,
+                }))
+                .unwrap();
+                assert_eq!(condition.matches(&fields), expected, "{condition:?}");
+            }
         }
     }
 

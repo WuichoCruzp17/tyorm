@@ -132,7 +132,7 @@ sequenceDiagram
    | **2 — NAPI interoperability** | Open/read/complete/cancel/close operations run as NAPI tasks; use a cooperative cancellation flag; return bounded work and reports across the binding boundary. | **Validated.** |
    | **3 — TypeScript API and dispatchers** | Expose `executeBatch`, validate public options, map Core schema/contracts, invoke injected database and API dispatchers, enforce explicit error policies, preserve API results and the original abort reason. | **Validated.** |
    | **4 — Security, packaging, and consumer validation** | Run focused adversarial tests, package/build/typecheck and workspace regressions, inspect the tarball, and verify an external TypeScript/Node consumer. Review the dependency audit because manifests and lockfiles changed. | **Validated on Windows x64.** |
-   | **5 — Future approved extensions** | Evaluate additional source crates, richer rule operators, DB bulk APIs, and streaming report sinks only with a separately approved contract. | **Not started.** |
+   | **5 — String rule operators** | Add `startsWith`, `endsWith`, and `contains` for the first functional version. | **Validated.** |
 
    ### Phase 3 — Integration and verification
 
@@ -141,7 +141,7 @@ sequenceDiagram
    #### Accepted MVP semantics
 
    - Rules are evaluated in declaration order; the first matching rule wins, otherwise `defaultAction` applies.
-   - The supported operators are `equals`, `notEquals`, `in`, `notIn`, `exists`, `notExists`, `isEmpty`, and `isNotEmpty`. Comparisons are exact, case-sensitive strings. The rule evaluator performs no trim, case normalization, coercion, or null conversion. Missing and empty fields differ; `notEquals`/`notIn` do not match a missing field.
+   - The supported operators are `equals`, `notEquals`, `in`, `notIn`, `exists`, `notExists`, `isEmpty`, `isNotEmpty`, `startsWith`, `endsWith`, and `contains`. String comparisons and pattern matching are case-sensitive. An empty pattern matches any present string. The pattern operators return false for missing fields. The rule evaluator performs no trim, case normalization, coercion, or null conversion. Missing and empty fields differ; `notEquals`/`notIn` do not match a missing field.
    - Rule/operator fields and operands are validated at job initialization. Invalid configuration stops before record processing.
    - Structural/source and schema validation failures become explicit `REJECTED` item outcomes and do not count as dispatcher failures. An explicit `REJECT` action is likewise a rejection, not a dispatch error.
    - `CONTINUE_ON_ERROR` admits later work after recoverable dispatcher failures. `FAIL_FAST` stops reading/admitting work after the first observed dispatch failure and marks already-queued, unstarted work `UNDISPATCHED`. Already-started dispatches settle before the final report.
@@ -155,6 +155,8 @@ sequenceDiagram
 
    Phase 4 verified invalid dispatcher responses and CSV header rejection. The 5 Rust and 15 TypeScript batch tests, workspace regressions, strict typechecking, and pnpm audit passed. The inspected tarball included the ESM facade, declarations, and Windows x64 binary. A fresh external Node.js 24.22.3 installation typechecked and processed a CSV through the packed API. Other native targets and real database dispatch remain unverified.
 
+
+   Phase 5 passed the native and TypeScript build, Rust formatting, Clippy, workspace typechecking, six Rust tests and sixteen TypeScript tests. Additional source adapters and streaming reports are deferred. Core and drivers own native bulk database operations.
 
    The batch report currently retains per-item outcomes and chunk summaries in memory. Input reading and work admission are bounded, but report memory grows with the number of input rows. A streaming report sink is a future design decision, not an MVP guarantee.
 

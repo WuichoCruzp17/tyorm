@@ -2,7 +2,7 @@
 
 `@tyorm/batch` is the Rust-backed TyORM batch orchestrator. Rust consumes the CSV source crate directly and owns record validation, rule evaluation, action classification, bounded chunking, work admission, cooperative cancellation, and report accounting. Its TypeScript API invokes injected Core database and external API dispatchers.
 
-The package is in **MVP implementation and verification**. This document records the phase plan and current pending checks; it does not mark the module release-ready.
+The first functional version supports CSV ingestion, ordered rules, and injected database and API dispatchers. The delivery table records the validation scope.
 
 ## Install and build
 
@@ -46,7 +46,7 @@ The schema and database dispatcher use the public batch contracts from `@tyorm/c
 
 ### Rule operators
 
-The supported operators are `equals`, `notEquals`, `in`, `notIn`, `exists`, `notExists`, `isEmpty`, and `isNotEmpty`. Values compare as exact, case-sensitive strings. Rule evaluation does not coerce, trim, or normalize. Missing fields are distinct from present empty strings. Rules run in declaration order; the first match wins, otherwise `defaultAction` is used. Invalid operands and unknown fields are rejected before processing starts.
+The supported operators are `equals`, `notEquals`, `in`, `notIn`, `exists`, `notExists`, `isEmpty`, `isNotEmpty`, `startsWith`, `endsWith`, and `contains`. Operators match case-sensitive strings. The three pattern operators return false for missing fields. An empty pattern matches every present string, including an empty string. Rule evaluation does not coerce, trim, or normalize. Missing fields are distinct from present empty strings. Rules run in declaration order; the first match wins, otherwise `defaultAction` is used. Invalid operands and unknown fields are rejected before processing starts.
 
 An explicitly configured CSV trim policy runs in the source adapter before rule evaluation. It is not an implicit rule-engine transformation.
 
@@ -69,7 +69,7 @@ An explicitly configured CSV trim policy runs in the source adapter before rule 
 | 2. NAPI boundary | Asynchronous open/work/complete/report/cancel/close operations | Validated |
 | 3. TypeScript integration | Public API, Core contracts, injected dispatchers, error policies, AbortSignal | Validated |
 | 4. Hardening and distribution | Focused security tests, package build, consumer/tarball check, workspace regression and dependency audit | Validated on Windows x64 |
-| 5. Extensions | New sources, rule operators, streaming report sink, or bulk DB features | Not started; requires separate design approval |
+| 5. String rule operators | `startsWith`, `endsWith`, and `contains` | Validated |
 
 ### Validation on 2026-12-02
 
@@ -79,3 +79,5 @@ Phase 4 passed five Rust and fifteen TypeScript tests, strict test typechecking,
 
 
 See [batch pipeline architecture and phase status](./batch_pipeline_architecture.md) for the full execution model and decision record.
+
+Phase 5 passed the native and TypeScript build, Rust formatting and Clippy, workspace typechecking, six Rust tests and sixteen TypeScript tests. The integration test exercises the three operators through the public API and verifies first-match precedence. Additional source adapters and streaming reports are deferred. Native bulk database operations belong in Core and the database drivers.

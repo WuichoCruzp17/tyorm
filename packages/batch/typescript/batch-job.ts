@@ -358,7 +358,11 @@ function validateOptions(options: BatchJobOptions): ResolvedBatchOptions {
             throw new BatchConfigurationError(`${condition.operator} requires at least one string value.`);
         }
         if (
-            (condition.operator === 'equals' || condition.operator === 'notEquals')
+            (condition.operator === 'equals'
+                || condition.operator === 'notEquals'
+                || condition.operator === 'startsWith'
+                || condition.operator === 'endsWith'
+                || condition.operator === 'contains')
             && typeof condition.value !== 'string'
         ) {
             throw new BatchConfigurationError(`${condition.operator} requires a string value.`);

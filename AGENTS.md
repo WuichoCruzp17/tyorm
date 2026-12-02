@@ -683,6 +683,8 @@ Validación del 2 de diciembre de 2026. Se corrigió la decodificación de los m
 
 Validación de la fase 4 el 2 de diciembre de 2026. Batch detiene nuevas admisiones ante respuestas inválidas del dispatcher y conserva el resultado UNKNOWN del bloque iniciado. Pasaron 5 pruebas Rust y 15 TypeScript de Batch, formato y Clippy, typecheck estricto de pruebas, build, typecheck y regresión del monorepo y pnpm audit. Se inspeccionó el tarball y se verificó la API ESM en una instalación externa nueva con Node.js 24.22.3 sobre Windows x64. Otras plataformas nativas y el despacho contra bases reales siguen pendientes de validación. Las extensiones de fase 5 requieren un contrato acordado.
 
+Fase 5 validada el 2 de diciembre de 2026. La primera versión funcional de Batch incluye startsWith, endsWith y contains. Los patrones distinguen mayúsculas y minúsculas. Un patrón vacío coincide con cualquier campo presente y los campos ausentes no coinciden. Pasaron build nativo y TypeScript, formato Rust, Clippy, typecheck del monorepo, 6 pruebas Rust y 16 TypeScript. Los adaptadores adicionales y el reporte en streaming quedan para versiones futuras. Las escrituras masivas nativas corresponden a Core y los drivers.
+
 ## 9. Comandos de validación
 
 Ejecutar desde la raíz del monorepo, confirmando que los scripts existen:
