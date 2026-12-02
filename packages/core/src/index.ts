@@ -71,7 +71,9 @@ export type {
 } from './query/compiler';
 export type {
     MutationQuery,
-    ResolvedMutation
+    ResolvedMutation,
+    SaveManyQuery,
+    ResolvedSaveMany
 } from './query/mutation';
 export {
     executeDtoQuery,

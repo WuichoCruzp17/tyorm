@@ -1219,6 +1219,25 @@ describe('PostgresSelectCompiler', () => {
 });
 
 describe('PostgreSQL mutation compilation', () => {
+    it('compiles one parameterized upsert for multiple rows and enforces the bind limit', () => {
+        const compiler = new PostgresSelectCompiler();
+        const mutation = {
+            schema: 'demo',
+            table: 'customers',
+            columns: ['customer_id', 'first_name'],
+            rows: [['C001', "O'Neil"], ['C002', 'Ana']],
+            conflictColumns: ['customer_id'],
+            updateColumns: ['first_name']
+        };
+        expect(compiler.compileSaveMany(mutation)).toEqual({
+            sql: 'INSERT INTO "demo"."customers" ("customer_id", "first_name") VALUES ($1, $2), ($3, $4) ON CONFLICT ("customer_id") DO UPDATE SET "first_name" = EXCLUDED."first_name"',
+            parameters: ['C001', "O'Neil", 'C002', 'Ana']
+        });
+        expect(() => compiler.compileSaveMany({
+            ...mutation, rows: Array.from({ length: 32_768 }, () => mutation.rows[0]!)
+        })).toThrow('PostgreSQL parameter limit');
+    });
+
     const compiler = new PostgresSelectCompiler();
     const target = {
         schema: 'app',

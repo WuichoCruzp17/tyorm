@@ -31,8 +31,23 @@ export function customerBatchExecutor(database: Pick<DataSource, 'transaction'>)
             try {
                 return await database.transaction(async (transaction) => {
                     const repository = transaction.getRepository(Customer);
-                    for (const customer of customers) await repository.save(customer);
-                    return { affectedRows: customers.length };
+                    let affectedRows = 0;
+                    let group: Customer[] = [];
+                    const keys = new Set<string>();
+                    for (const customer of customers) {
+                        if (keys.has(customer.customerId)) {
+                            affectedRows += await repository.saveMany(group);
+                            group = [];
+                            keys.clear();
+                        }
+                        keys.add(customer.customerId);
+                        group.push(customer);
+                    }
+                    affectedRows += await repository.saveMany(group);
+                    if (affectedRows !== customers.length) {
+                        throw new Error('PostgreSQL did not save all customers in the batch.');
+                    }
+                    return { affectedRows };
                 });
             } catch (error) {
                 const code = databaseErrorCode(error);

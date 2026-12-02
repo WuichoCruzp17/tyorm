@@ -47,12 +47,12 @@ test('imports, upserts and rolls back a failed chunk in PostgreSQL', {
     assert.equal(response.status, 200);
     assert.partialDeepStrictEqual(await response.json(), { metrics: { upsertedCount: 1 } });
 
-    const updated = await upload('2,TEST-C001,Ana,Ruiz,2025-04-16\n');
+    const updated = await upload('2,TEST-C001,Ana,Ruiz,2025-04-16\n3,TEST-C004,Luis,Ruiz,2025-04-17\n4,TEST-C001,Ana,Núñez,2025-04-18\n');
     assert.equal(updated.status, 200);
-    assert.partialDeepStrictEqual(await updated.json(), { metrics: { upsertedCount: 1 } });
+    assert.partialDeepStrictEqual(await updated.json(), { metrics: { upsertedCount: 3 } });
 
-    assert.equal(await customers.count(), 1n);
-    assert.equal((await customers.findById('TEST-C001'))?.lastName, 'Ruiz');
+    assert.equal(await customers.count(), 2n);
+    assert.equal((await customers.findById('TEST-C001'))?.lastName, 'Núñez');
 
     const failed = await upload('3,TEST-C002,Luis,Ruiz,2025-04-17\n4,TEST-C003,Eva,López,2025-02-30\n');
     assert.equal(failed.status, 500);
@@ -61,5 +61,5 @@ test('imports, upserts and rolls back a failed chunk in PostgreSQL', {
         errors: [{ scope: 'CHUNK', stage: 'DB_EXECUTION', code: '22008' }],
     });
     assert.equal(await customers.findById('TEST-C002'), null);
-    assert.equal(await customers.count(), 1n);
+    assert.equal(await customers.count(), 2n);
 });

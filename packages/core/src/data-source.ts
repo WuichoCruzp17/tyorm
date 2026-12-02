@@ -4,7 +4,7 @@ import type { DatabaseDriver, DriverConfig, QueryResult, TransactionOptions } fr
 import { TransactionManager } from './transactions';
 import { getEntityMetadata } from './decorators';
 import { OrmMetadataModel, type EntityTarget } from './metadata';
-import { QuerySemanticResolver, resolveMutation, type CompiledQuery, type FunctionCall, type MutationQuery, type ProcedureCall, type SelectQuery, type SqlCompiler } from './query';
+import { QuerySemanticResolver, resolveMutation, resolveSaveMany, type CompiledQuery, type FunctionCall, type MutationQuery, type ProcedureCall, type SaveManyQuery, type SelectQuery, type SqlCompiler } from './query';
 
 export type DriverProvider = () =>
     | { readonly driver: DatabaseDriver; readonly compiler: SqlCompiler }
@@ -18,7 +18,7 @@ export interface DataSourceOptions extends DriverConfig {
 export interface TransactionScope {
     executeFunction(call: FunctionCall): Promise<QueryResult>;
     executeProcedure(call: ProcedureCall): Promise<QueryResult>;
-    executeMutation(query: MutationQuery): Promise<QueryResult>;
+    executeMutation(query: MutationQuery | SaveManyQuery): Promise<QueryResult>;
     getRepository<Instance extends Repository<object>>(target: EntityTarget<Instance>): Instance;
     getRepository<Entity extends object>(target: EntityTarget<Entity>): Repository<Entity>;
 }
@@ -88,7 +88,7 @@ export class DataSource {
                 }
                 return context.execute(compile());
             };
-            const executeMutation = (query: MutationQuery) => execute(() => this.compileMutation(query));
+            const executeMutation = (query: MutationQuery | SaveManyQuery) => execute(() => this.compileMutation(query));
             return callback({
                 ...this.repositoryScope(
                     query => execute(() => this.compiler.compile(this.resolver.resolve(query))),
@@ -103,7 +103,7 @@ export class DataSource {
 
     private repositoryScope(
         select: (query: SelectQuery) => Promise<QueryResult>,
-        mutation: (query: MutationQuery) => Promise<QueryResult>
+        mutation: (query: MutationQuery | SaveManyQuery) => Promise<QueryResult>
     ): RepositoryScope {
         const execute = Object.assign(select, { mutation });
         const model = this.model;
@@ -133,7 +133,7 @@ export class DataSource {
         return this.executeCompiled(this.compiler.compile(this.resolver.resolve(query), parameters));
     }
 
-    async executeMutation(query: MutationQuery): Promise<QueryResult> {
+    async executeMutation(query: MutationQuery | SaveManyQuery): Promise<QueryResult> {
         this.assertOpen();
         return this.executeCompiled(this.compileMutation(query));
     }
@@ -165,7 +165,13 @@ export class DataSource {
         return this.compiler.compileFunction(call);
     }
 
-    private compileMutation(query: MutationQuery): CompiledQuery {
+    private compileMutation(query: MutationQuery | SaveManyQuery): CompiledQuery {
+        if (query.kind === 'save-many') {
+            if (this.compiler.compileSaveMany === undefined) {
+                throw new Error('The selected driver does not support SaveMany.');
+            }
+            return this.compiler.compileSaveMany(resolveSaveMany(this.model, query));
+        }
         if (this.compiler.compileMutation === undefined) {
             throw new Error('The selected driver does not support mutation queries.');
         }
