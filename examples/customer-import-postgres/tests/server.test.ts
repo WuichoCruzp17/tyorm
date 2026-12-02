@@ -1,29 +1,82 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { importCustomers } from '../src/import-customers.js';
 import { createImportServer } from '../src/server.js';
 
-test('accepts raw CSV over HTTP and returns validation results', async () => {
-    await using server = createImportServer((path, signal) => importCustomers(path, {
+async function listenForImport(context: TestContext, server: ReturnType<typeof createImportServer>) {
+    context.after(() => new Promise<void>((resolve, reject) => {
+        server.close((error) => {
+            if (error) reject(error);
+            else resolve();
+        });
+    }));
+    const listening = once(server, 'listening');
+    server.listen(0, '127.0.0.1');
+    await listening;
+
+    const address = server.address();
+    assert(address && typeof address !== 'string');
+    return `http://127.0.0.1:${address.port}/customers/import`;
+}
+
+
+test('accepts raw CSV over HTTP and returns validation results', async (context) => {
+    const server = createImportServer((path, signal) => importCustomers(path, {
         async executeBatchMutation(request) {
             return { affectedRows: request.records.length };
         },
     }, signal));
-    server.listen(0, '127.0.0.1');
-    await once(server, 'listening');
-    const address = server.address();
-    assert(address && typeof address !== 'string');
-    const url = `http://127.0.0.1:${address.port}/customers/import`;
+    const url = await listenForImport(context, server);
     const response = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'text/csv' },
+        headers: { 'Content-Type': 'text/csv', Accept: 'application/json' },
         body: 'Index,Customer Id,First Name,Last Name\n1,C001,Ana,López\nX,C002,Invalid,Index\n',
     });
     assert.equal(response.status, 200);
-    const result = await response.json();
-    assert.equal(result.metrics.upsertedCount, 1);
-    assert.equal(result.metrics.rejectedCount, 1);
-    assert.equal(result.issues[0].line, '3');
+    const result: unknown = await response.json();
+    assert.partialDeepStrictEqual(result, {
+        metrics: { upsertedCount: 1, rejectedCount: 1 },
+        issues: [{ line: '3' }],
+    });
     assert.equal((await fetch(url, { method: 'POST', body: '{}' })).status, 415);
+});
+
+test('rejects a body that exceeds the configured upload limit', async (context) => {
+    const server = createImportServer(() => {
+        assert.fail('An oversized upload must never reach Batch.');
+    }, 8);
+    const url = await listenForImport(context, server);
+    const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/csv', Accept: 'application/json' },
+        body: '123456789',
+    });
+    assert.equal(response.status, 413);
+    assert.deepEqual(await response.json(), { error: 'upload_too_large', maxUploadBytes: 8 });
+});
+
+test('summarizes a failed block in plain text by default', async (context) => {
+    const server = createImportServer((path, signal) => importCustomers(path, {
+        async executeBatchMutation() {
+            throw Object.assign(new Error('Private database error detail'), { code: '42501' });
+        },
+    }, signal));
+    const url = await listenForImport(context, server);
+    const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/csv' },
+        body: 'Index,Customer Id,First Name,Last Name\n1,C001,Ana,López\n',
+    });
+
+    assert.equal(response.status, 500);
+    assert.equal(response.headers.get('content-type'), 'text/plain; charset=utf-8');
+    assert.equal(await response.text(), [
+        'Estado: PARTIAL_SUCCESS',
+        'Falló: DB_EXECUTION, bloque chunk-1',
+        'Motivo: Permisos insuficientes en PostgreSQL. [42501]',
+        'Filas: leídas 1, guardadas 0, rechazadas 0, resultado desconocido 1, sin despachar 0',
+        'Bloques: correctos 0, fallidos 1',
+        '',
+    ].join('\n'));
 });

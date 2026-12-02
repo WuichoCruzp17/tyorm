@@ -4,7 +4,7 @@ Proyecto TypeScript independiente que expone `POST /customers/import`. Node.js r
 
 | Ruta | Responsabilidad |
 | --- | --- |
-| `src/server.ts` | Entrada HTTP, archivo temporal, cancelación y respuesta JSON |
+| `src/server.ts` | Entrada HTTP, archivo temporal, cancelación y respuesta HTTP |
 | `src/customer.ts` | Entidad, metadatos, encabezados CSV y conversión a propiedades de la entidad |
 | `src/import-customers.ts` | Configuración de Batch y ejecutor transaccional inyectado |
 | `sql/001-customers.sql` | Creación de la tabla `public.customers` |
@@ -65,8 +65,8 @@ Este servidor local demuestra el flujo completo. Si lo integras en tu API, conse
 
 - `Customer Id` es una clave de texto. Si ya existe, se actualiza el cliente. Si el mismo ID aparece varias veces, se guarda el último valor procesado con éxito.
 - `Index` es un entero PostgreSQL, y `First Name` y `Last Name` son obligatorios. Los campos opcionales vacíos se guardan como `NULL`. `Subscription Date` usa `YYYY-MM-DD`; PostgreSQL verifica la fecha de calendario.
-- La carga admite un archivo de hasta 20 MiB y una importación activa. El servidor elimina el archivo temporal al terminar.
+- La carga admite un archivo de hasta 400 MiB por defecto y una importación activa. Define MAX_UPLOAD_BYTES en bytes antes de iniciar el servidor para ajustar el límite. El servidor elimina el archivo temporal al terminar.
 - Cada bloque de hasta 100 registros se guarda en una transacción usando `Repository.save` por cliente. Si una escritura falla, se revierte el bloque y se detiene el despacho. Los bloques anteriores que hayan confirmado su transacción quedan guardados.
-- El JSON incluye el estado, métricas y hasta 100 incidencias de fila con número de línea y códigos. Una respuesta HTTP 200 puede incluir registros rechazados; revisa `status` y `metrics.rejectedCount`. Un fallo de escritura devuelve HTTP 500 con el reporte disponible.
+- La respuesta predeterminada es un resumen en texto con el estado, el motivo del fallo y las estadísticas. Envía `Accept: application/json` para obtener métricas y hasta 100 incidencias con líneas y códigos. HTTP 200 puede incluir filas rechazadas. Un fallo de escritura devuelve HTTP 500.
 
 `npm test` ejecuta las pruebas locales. La integración real se activa al definir `CUSTOMER_IMPORT_TEST_DATABASE=customer_import_test` y `CUSTOMER_IMPORT_TEST_PORT`, con `CUSTOMER_IMPORT_TEST_USER` y `CUSTOMER_IMPORT_TEST_PASSWORD` para la cuenta de prueba. Usa una base desechable en `127.0.0.1`, aplica la migración y deja la tabla vacía antes de ejecutar la prueba.
