@@ -1,6 +1,7 @@
 import type { PoolConnection } from 'mysql2/promise';
 import { expect, it, vi } from 'vitest';
 import { MySQLConnection } from '../src/connection/mysql-connection';
+import { MySQLSelectCompiler } from '../src/query/compiler/mysql-select-compiler';
 
 it('preserves a statement failure and rolls back before releasing the session', async () => {
     const events: string[] = [];
@@ -149,4 +150,51 @@ it('queues a procedure on the active transaction and preserves its failure', asy
     await release;
     expect(events).toEqual(['begin', 'call', 'rollback', 'release']);
     await expect(connection.callProcedure('refresh')).rejects.toThrow('unavailable');
+});
+
+it('locks primary keys and batches updates and inserts with one transaction', async () => {
+    const execute = vi.fn()
+        .mockResolvedValueOnce([[{ batchIndex: 1 }]])
+        .mockResolvedValueOnce([{ affectedRows: 0 }])
+        .mockResolvedValueOnce([{ affectedRows: 2 }]);
+    const client = {
+        execute, beginTransaction: vi.fn(), rollback: vi.fn(), commit: vi.fn()
+    };
+    const connection = new MySQLConnection(client as unknown as PoolConnection);
+    const plan = new MySQLSelectCompiler().compileSaveMany({
+        table: 'items', schema: 'shop', columns: ['item_id', 'item_label'],
+        rows: [[1, "O'Brien"], [2, 'unchanged'], [3, 'new']],
+        conflictColumns: ['item_id'], updateColumns: ['item_label']
+    });
+    await expect(connection.execute(plan)).resolves.toEqual({ rows: [], affectedRows: 3 });
+    expect(execute).toHaveBeenNthCalledWith(
+        1, expect.stringMatching(/SELECT .*item_id.*FOR UPDATE$/), [1, 2, 3]
+    );
+    expect(execute).toHaveBeenNthCalledWith(2, expect.stringMatching(/^UPDATE .* JOIN .* ON /), [2, 'unchanged']);
+    expect(execute).toHaveBeenNthCalledWith(3,
+        'INSERT INTO `shop`.`items` (`item_id`, `item_label`) VALUES (?, ?), (?, ?)',
+        [1, "O'Brien", 3, 'new']
+    );
+    expect(client.beginTransaction).toHaveBeenCalledTimes(1);
+    expect(client.commit).toHaveBeenCalledTimes(1);
+    expect(client.rollback).not.toHaveBeenCalled();
+});
+
+it('rolls back previous batch updates and preserves the MySQL insert error', async () => {
+    const duplicate = Object.assign(new Error('Secondary unique value already exists'), { code: 'ER_DUP_ENTRY' });
+    const client = {
+        execute: vi.fn()
+            .mockResolvedValueOnce([[{ batchIndex: 0 }]])
+            .mockResolvedValueOnce([{ affectedRows: 1 }])
+            .mockRejectedValueOnce(duplicate),
+        beginTransaction: vi.fn(), commit: vi.fn(), rollback: vi.fn()
+    };
+    const connection = new MySQLConnection(client as unknown as PoolConnection);
+    const plan = new MySQLSelectCompiler().compileSaveMany({
+        table: 'items', schema: undefined, columns: ['id', 'label'],
+        rows: [[1, 'updated'], [2, 'duplicate']], conflictColumns: ['id'], updateColumns: ['label']
+    });
+    await expect(connection.execute(plan)).rejects.toBe(duplicate);
+    expect(client.rollback).toHaveBeenCalledTimes(1);
+    expect(client.commit).not.toHaveBeenCalled();
 });

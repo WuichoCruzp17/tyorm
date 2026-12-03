@@ -180,3 +180,12 @@ and checks that cleanup removed them. Run it only against the disposable
 `tyorm_test` database with the documented schema grants. The persistent
 concurrency integration likewise uses a unique table in `tyorm_tests` and
 verifies its removal; neither test requires manually coordinated query windows.
+
+## Batch upserts
+
+`Repository.saveMany(rows)` executes a parameterized MERGE with HOLDLOCK and
+matches by the full assigned primary key. Supply the same insert and update
+columns in every row and include each primary key once per call. The driver
+returns the MERGE row count and limits each batch to 2,098 application
+parameters, reserving two parameters for the driver's sp_executesql call.
+Use a transaction if several calls must commit together.

@@ -7,6 +7,7 @@ import type {
     QueryResult,
     TransactionOptions
 } from '@tyorm/core';
+import { SqlServerSaveMany } from '../query/compiler/sqlserver-select-compiler';
 
 const isolationLevels: Readonly<Record<IsolationLevel, number>> = {
     READ_UNCOMMITTED: sql.ISOLATION_LEVEL.READ_UNCOMMITTED,
@@ -55,6 +56,15 @@ export class SqlServerConnection implements DatabaseConnection {
                 }
             }
             const result = await request.query<T>(query.sql);
+            if (query instanceof SqlServerSaveMany) {
+                const row: unknown = result.recordsets.at(-1)?.[0];
+                if (typeof row !== 'object' || row === null || !('tyormAffectedRows' in row)
+                    || typeof row.tyormAffectedRows !== 'number'
+                    || !Number.isSafeInteger(row.tyormAffectedRows) || row.tyormAffectedRows < 0) {
+                    throw new Error('SQL Server SaveMany did not return its affected row count.');
+                }
+                return { rows: [], affectedRows: row.tyormAffectedRows };
+            }
             if (procedure !== undefined) {
                 const resultSets = result.recordsets.map(recordset => Array.from(recordset));
                 const procedureArguments = procedure.args ?? [];

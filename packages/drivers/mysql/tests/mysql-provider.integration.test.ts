@@ -92,6 +92,16 @@ it.skipIf(!database)('reads and writes repositories through DataSource on MySQL'
         await expect(settings.save({ ...key, tenant: 2, value: 'en' })).rejects.toMatchObject({ code: 'ER_DUP_ENTRY' });
         await expect(settings.findById({ ...key, tenant: 2 })).resolves.toBeNull();
 
+        await expect(settings.saveMany([
+            { ...key, value: 'en' }, { ...key, tenant: 3, value: "O'Brien" }
+        ])).resolves.toBe(2);
+        await expect(settings.findById({ ...key, tenant: 3 })).resolves.toMatchObject({ value: "O'Brien" });
+        await expect(settings.saveMany([
+            { ...key, value: 'unchanged on rollback' }, { ...key, tenant: 4, value: "O'Brien" }
+        ])).rejects.toMatchObject({ code: 'ER_DUP_ENTRY' });
+        await expect(settings.findById(key)).resolves.toMatchObject({ value: 'en' });
+        await expect(settings.findById({ ...key, tenant: 4 })).resolves.toBeNull();
+
         const abort = new Error('Abort');
         await expect(source.transaction(async scope => {
             await scope.getRepository(Setting).save({ ...key, value: 'fr' });

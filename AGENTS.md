@@ -651,6 +651,8 @@ importar los contratos equivalentes desde Ferron. El paquete independiente
 
 Validación del 3 de diciembre de 2026. Pasaron el build, el typecheck y 499 pruebas del monorepo. Una instalación limpia del ejemplo descargó Ferron 0.1.1 desde npm y pasó las siete pruebas, incluida la integración con PostgreSQL 17 aislado. pnpm audit no reportó vulnerabilidades conocidas.
 
+Validación de saveMany del 3 de diciembre de 2026. SQLite usa un INSERT parametrizado con ON CONFLICT, SQL Server un MERGE con HOLDLOCK y conteo explícito, y MySQL lectura protegida por clave primaria seguida de escritura masiva transaccional. Pasaron el build, typecheck y 504 pruebas del monorepo. La prueba incorporada de SQLite en memoria verificó upsert y rollback. Pasaron asimismo una integración focalizada en MySQL 8.2 temporal y una integración de SQL Server con tablas temporales, TLS y cuenta sin privilegios administrativos. Las otras dos pruebas MySQL y dieciséis SQL Server de esos archivos se omitieron mediante filtro. No cambiaron los manifiestos ni el lockfile.
+
 ## 9. Comandos de validación
 
 Ejecutar desde la raíz del monorepo, confirmando que los scripts existen:

@@ -58,3 +58,12 @@ pnpm --filter @tyorm/sqlite build
 The package tests use in-memory SQLite and do not require a separate database server. Its package entry exports the provider, driver, and SELECT compiler; connection and compiler-helper implementations are internal package details.
 
 The public exports are `sqliteProvider`, `SQLiteDriver`, and `SQLiteSelectCompiler`. Applications normally need only the provider.
+
+## Batch upserts
+
+`Repository.saveMany(rows)` executes one parameterized INSERT with an
+ON CONFLICT clause for the full assigned primary key and returns the number
+of affected rows. Supply the same insert and update columns in every row
+and include each primary key once per call. The driver caps each statement
+at 32,766 parameters. Use a transaction to group multiple calls when they
+must commit together.

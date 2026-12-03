@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { PoolConnection, ProcedureCallPacket, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { DatabaseConnection, Query, QueryResult, TransactionOptions } from '@tyorm/core';
 
-import { MySQLMutation, qualifiedTable } from '../query/compiler/mysql-select-compiler';
+import { MySQLMutation, MySQLSaveMany, qualifiedTable } from '../query/compiler/mysql-select-compiler';
 
 export type MySQLProcedureInput = string | number | boolean | bigint | Date | Uint8Array | null;
 
@@ -39,7 +39,9 @@ export class MySQLConnection implements DatabaseConnection {
     execute<T>(query: Query): Promise<QueryResult<T>> {
         return this.enqueue(async () => {
             this.assertUsable();
-            return query instanceof MySQLMutation ? this.executeMutation<T>(query) : this.executeStatement<T>(query);
+            if (query instanceof MySQLMutation) return this.withMutationTransaction(() => this.runMutation<T>(query));
+            if (query instanceof MySQLSaveMany) return this.withMutationTransaction(() => this.runSaveMany<T>(query));
+            return this.executeStatement<T>(query);
         });
     }
 
@@ -144,8 +146,8 @@ export class MySQLConnection implements DatabaseConnection {
             : { rows: [], affectedRows: result.affectedRows };
     }
 
-    private async executeMutation<T>(plan: MySQLMutation): Promise<QueryResult<T>> {
-        if (this.active) return this.runMutation<T>(plan);
+    private async withMutationTransaction<T>(run: () => Promise<QueryResult<T>>): Promise<QueryResult<T>> {
+        if (this.active) return run();
 
         try {
             await this.client.beginTransaction();
@@ -157,7 +159,7 @@ export class MySQLConnection implements DatabaseConnection {
 
         let result: QueryResult<T>;
         try {
-            result = await this.runMutation<T>(plan);
+            result = await run();
         } catch (error) {
             try {
                 await this.rollbackActive();
@@ -169,6 +171,25 @@ export class MySQLConnection implements DatabaseConnection {
 
         await this.commitActive();
         return result;
+    }
+
+    private async runSaveMany<T>(plan: MySQLSaveMany): Promise<QueryResult<T>> {
+        const result = await this.executeStatement<{ readonly batchIndex: unknown }>(plan);
+        const existing = new Set<number>();
+        for (const { batchIndex } of result.rows) {
+            if (typeof batchIndex !== 'number' || !Number.isSafeInteger(batchIndex)
+                || batchIndex < 0 || batchIndex >= plan.rowCount || existing.has(batchIndex)) {
+                throw new Error('MySQL SaveMany returned an invalid match index.');
+            }
+            existing.add(batchIndex);
+        }
+        const { insert, update } = plan.statements(existing);
+        if (update) await this.executeStatement(update);
+        const inserted = insert === undefined ? 0 : (await this.executeStatement(insert)).affectedRows;
+        if (inserted !== plan.rowCount - existing.size) {
+            throw new Error('MySQL SaveMany did not insert the expected number of rows.');
+        }
+        return { rows: [], affectedRows: existing.size + inserted };
     }
 
     private async runMutation<T>(plan: MySQLMutation): Promise<QueryResult<T>> {

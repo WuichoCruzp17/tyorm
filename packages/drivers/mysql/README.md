@@ -66,3 +66,14 @@ Database integrations are excluded by default. Before enabling them, verify the 
 The package root exposes the provider, driver, connection API, and SELECT compiler. `MySQLConnection` is an advanced low-level API; it can execute SQL and should remain within trusted application code.
 
 The public exports are `mysqlProvider`, `MySQLDriver`, `MySQLConnection`, its procedure argument/result types, and `MySQLSelectCompiler`.
+
+## Batch upserts
+
+`Repository.saveMany(rows)` accepts assigned primary keys and the same insert
+and update columns in every row. Include each primary key once per call. The
+driver locks matching rows by the full primary key, then issues a bulk update
+and a bulk insert as needed in one transaction. A secondary unique-key
+conflict fails the batch. The return count includes matched rows whose values
+were already up to date. Use transactional tables such as InnoDB and keep
+each batch below the prepared statement parameter limit. Concurrent inserts
+can incur a duplicate-key error or deadlock according to the isolation level.

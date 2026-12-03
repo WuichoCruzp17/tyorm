@@ -1,6 +1,6 @@
 import type {
     CompiledQuery, QueryExpression, QueryPredicate, ResolvedJoinColumn, ResolvedJoinCondition,
-    ResolvedMutation, ResolvedSelectQuery, SqlCompiler
+    ResolvedMutation, ResolvedSaveMany, ResolvedSelectQuery, SqlCompiler
 } from '@tyorm/core';
 
 const comparison = { eq: '=', ne: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=', like: 'LIKE', 'not-like': 'NOT LIKE' };
@@ -35,6 +35,23 @@ export class MySQLMutation implements CompiledQuery {
         readonly read: CompiledQuery,
         readonly updateOnConflict?: CompiledQuery
     ) {}
+}
+
+export class MySQLSaveMany implements CompiledQuery {
+    readonly sql: string;
+    readonly parameters: readonly unknown[];
+
+    constructor(
+        read: CompiledQuery,
+        readonly rowCount: number,
+        readonly statements: (existing: ReadonlySet<number>) => {
+            readonly insert?: CompiledQuery;
+            readonly update?: CompiledQuery;
+        }
+    ) {
+        this.sql = read.sql;
+        this.parameters = read.parameters;
+    }
 }
 
 export class MySQLSelectCompiler implements SqlCompiler {
@@ -96,6 +113,58 @@ export class MySQLSelectCompiler implements SqlCompiler {
         }).join(' AND ');
         return new MySQLMutation('insert', sql, values(query.values), read(where, key));
     }
+    compileSaveMany(query: ResolvedSaveMany): CompiledQuery {
+        if (query.rows.length * query.columns.length > 65_535) {
+            throw new Error('SaveMany exceeds the MySQL parameter limit of 65535; use smaller batches.');
+        }
+        const target = qualifiedTable(query.table, query.schema);
+        const indexOf = (name: string) => {
+            const index = query.columns.indexOf(name);
+            if (index < 0) throw new Error('MySQL SaveMany requires each key and update column in the source.');
+            return index;
+        };
+        const keyIndexes = query.conflictColumns.map(indexOf);
+        const updateIndexes = query.updateColumns.map(indexOf);
+        const derivedColumn = (index: number) => `v${index}`;
+        const match = query.conflictColumns.map(name =>
+            `dst.${quote(name)} = src.${derivedColumn(indexOf(name))}`).join(' AND ');
+        const derived = (
+            rows: readonly { readonly row: readonly unknown[]; readonly index: number }[],
+            indexes: readonly number[]
+        ) => ({
+            sql: rows.map(({ index }, position) => {
+                const values = indexes.map(i => position === 0 ? `? AS ${derivedColumn(i)}` : '?');
+                const ordinal = position === 0 ? `${index} AS batch_index` : String(index);
+                return `SELECT ${ordinal}, ${values.join(', ')}`;
+            }).join(' UNION ALL '),
+            parameters: rows.flatMap(({ row }) => indexes.map(index => row[index]))
+        });
+        const rows = query.rows.map((row, index) => ({ row, index }));
+        const keySource = derived(rows, keyIndexes);
+        return new MySQLSaveMany({
+            sql: `SELECT src.batch_index AS batchIndex FROM ${target} AS dst ` +
+                `JOIN (${keySource.sql}) AS src ON ${match} FOR UPDATE`,
+            parameters: keySource.parameters
+        }, rows.length, existing => {
+            const inserts = rows.filter(({ index }) => !existing.has(index));
+            const updates = updateIndexes.length > 0 ? rows.filter(({ index }) => existing.has(index)) : [];
+            const source = derived(updates, [...keyIndexes, ...updateIndexes]);
+            const slots = `(${query.columns.map(() => '?').join(', ')})`;
+            const assignments = query.updateColumns.map(name =>
+                `dst.${quote(name)} = src.${derivedColumn(indexOf(name))}`).join(', ');
+            return {
+                ...(inserts.length === 0 ? {} : { insert: {
+                    sql: `INSERT INTO ${target} (${query.columns.map(quote).join(', ')}) VALUES ${inserts.map(() => slots).join(', ')}`,
+                    parameters: inserts.flatMap(({ row }) => row)
+                } }),
+                ...(updates.length === 0 ? {} : { update: {
+                    sql: `UPDATE ${target} AS dst JOIN (${source.sql}) AS src ON ${match} SET ${assignments}`,
+                    parameters: source.parameters
+                } })
+            };
+        });
+    }
+
     compile(resolved: ResolvedSelectQuery, parameters: Readonly<Record<string, unknown>> = {}): CompiledQuery {
         const values: unknown[] = [];
         const bind = (value: unknown) => {
