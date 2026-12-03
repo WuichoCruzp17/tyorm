@@ -112,6 +112,7 @@ export function createImportServer(
     }
     let busy = false;
     return createServer({ requestTimeout: 60_000 }, async (request, response) => {
+        const requestStartedAt = performance.now();
         const wantsJson = request.headers.accept?.split(',').some((entry) => {
             const [type, ...parameters] = entry.trim().toLowerCase().split(';');
             return type === 'application/json'
@@ -141,7 +142,12 @@ export function createImportServer(
         response.once('close', () => {
             if (!response.writableFinished) controller.abort();
         });
-        let result: { status: number; body: object | string } | undefined;
+        let result: {
+            status: number;
+            body: object | string;
+            uploadMs: number;
+            processingMs: number;
+        } | undefined;
         let directory: string | undefined;
         let path: string | undefined;
         try {
@@ -163,7 +169,10 @@ export function createImportServer(
             if (size === 0) return fail(400, 'empty_csv');
             if (controller.signal.aborted) return;
 
+            const processingStartedAt = performance.now();
             const measured = await measureImport(() => runImport(uploadPath, controller.signal));
+            const processingMs = Math.round(performance.now() - processingStartedAt);
+            const uploadMs = Math.round(processingStartedAt - requestStartedAt);
             const { report, memory } = measured;
             const hasExecutionFailure = report.metrics.chunksFailed > 0
                 || report.errors.some((error) => error.stage === 'DB_EXECUTION');
@@ -182,7 +191,7 @@ export function createImportServer(
                         codes: item.errors?.map((error) => error.code),
                     })),
             } : summarizeImport(measured);
-            result = { status, body };
+            result = { status, body, uploadMs, processingMs };
         } catch (error) {
             if (error instanceof BatchConfigurationError || error instanceof BatchSourceError) {
                 fail(422, 'invalid_csv');
@@ -199,7 +208,15 @@ export function createImportServer(
                 busy = false;
             }
         }
-        if (result !== undefined) writeResponse(response, result.status, result.body);
+        if (result !== undefined) {
+            const { status, body, uploadMs, processingMs } = result;
+            const totalMs = Math.round(performance.now() - requestStartedAt);
+            const timing = { uploadMs, processingMs, totalMs };
+            const seconds = (ms: number) => (ms / 1000).toFixed(3);
+            writeResponse(response, status, typeof body === 'string'
+                ? body + `Tiempo (s): recepción ${seconds(uploadMs)}, procesamiento ${seconds(processingMs)}, total ${seconds(totalMs)}\n`
+                : { ...body, timing });
+        }
     });
 }
 

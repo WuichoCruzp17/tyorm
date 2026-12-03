@@ -295,7 +295,7 @@ Validación del 20 de noviembre de 2026. Pasaron ambos typecheck, el typecheck d
 13. **Fase 8.8:** validación dinámica de seguridad completada y registrada según la sección 8.8.
 14. **Fase 8.9:** revisión de superficie pública y encapsulación completada según la sección 8.9.
 15. **Fase 8.10:** implementar el driver de SQL Server conforme a las entregas y criterios de la sección 8.10.
-16. **Fase 8.11 (en curso):** implementar y validar el MVP de acciones batch descrito en la sección 8.11. El usuario priorizó su inicio el 1 de diciembre de 2026; es independiente del driver SQL Server.
+16. **Fase 8.11:** el motor de procesamiento y el lector CSV se mantienen en Ferron. TyORM conserva la escritura por lotes y el ejemplo de integración.
 
 ### 8.1 Próxima fase — DataSource y repositorios
 
@@ -633,57 +633,23 @@ Cierre de la fase 8.10 como primera versión, 1 de diciembre de 2026. Las valida
 - **Criterio para reabrir:** añadir pruebas unitarias de SQL y pruebas de integración aisladas para INSERT, UPDATE, DELETE y `Repository.save`, incluyendo commit/rollback y confirmación de los valores retornados. Hasta entonces, mantener la limitación explícita en los README y no anunciar compatibilidad con triggers.
 - **Limitación distinta:** el SQL crudo por `DatabaseConnection` conserva la conversión decimal del cliente `mssql` a `number`; para alta precisión se debe usar `CONVERT(varchar(...), value)`. Las rutas ORM verificadas preservan los decimales como texto y esta diferencia permanece documentada, no bloquea el cierre de la primera versión.
 
-### 8.11 Fase en curso — Sistema de acciones batch
+### 8.11 Procesamiento por lotes con Ferron
 
-**Estado.** Priorizada por el usuario el 1 de diciembre de 2026. El paquete `@tyorm/batch` y su crate Rust están en implementación MVP; no declarar completa la fase hasta terminar pruebas, empaquetado y revisión de dependencias. El plan detallado y los criterios pendientes están en [packages/batch/README.md](./packages/batch/README.md) y [batch_pipeline_architecture.md](./packages/batch/batch_pipeline_architecture.md).
+El motor batch, el lector CSV y sus contratos públicos se mantienen en
+[Ferron](https://github.com/WuichoCruzp17/ferron). El ejemplo de TyORM consume
+[`@ferron-engine/batch`](https://www.npmjs.com/package/@ferron-engine/batch)
+desde npm. Core y los drivers conservan los metadatos, la compilación
+parametrizada, el ciclo de transacción y `Repository.saveMany`.
 
-**Objetivo.** Procesar conjuntos grandes de registros —por ejemplo, filas leídas desde CSV— y ejecutar acciones de acuerdo con reglas explícitas del caso de uso. Debe contemplar tanto operaciones centralizadas en una base de datos (inserciones y actualizaciones masivas) como el envío de lotes a una API externa.
+La integración de ejemplo convierte los metadatos de TyORM al esquema de
+Ferron e inyecta el ejecutor PostgreSQL. El historial de pruebas, las métricas
+y los pasos reproducibles figuran en el [README de importación de clientes](./examples/customer-import-postgres/README.md).
+Las aplicaciones que usaban los tipos batch exportados por Core deben
+importar los contratos equivalentes desde Ferron. El paquete independiente
+`@tyorm/batch-csv` se retira junto con `@tyorm/batch`.
 
-**Entregas propuestas.**
 
-#### 8.11.1 — Contrato de lotes y selección de acciones
-
-- Definir las entradas, el esquema de validación y la forma en que cada fila o grupo de filas se asigna a una acción. Mantener separada la selección de la acción de su ejecución.
-- Acordar cómo se representan resultados y errores por lote y por registro, incluidos registros inválidos, acciones desconocidas y fallos parciales.
-- Diseñar procesamiento con límites explícitos de tamaño y concurrencia, backpressure y una estrategia de memoria acotada para entradas grandes. Decidir si CSV será un adaptador opcional o parte de un paquete separado; evitar acoplar la API batch a un formato de archivo si no es necesario.
-
-#### 8.11.2 — Acciones masivas de base de datos
-
-- Definir el contrato entre el procesador batch y Core/drivers para inserciones y actualizaciones masivas; mantener la generación SQL específica de cada motor en su driver.
-- Resolver división en fragmentos, límites de parámetros del motor, transacciones, claves y recuentos de filas afectadas.
-- Hacer explícita la atomicidad y la política ante errores: lote completo, fragmentos o registros individuales; nunca presentar éxito total cuando hubo resultados parciales.
-- Vincular valores como parámetros y probar datos inválidos y valores con caracteres especiales sin alterar la estructura SQL.
-
-#### 8.11.3 — Envíos batch a APIs
-
-- Permitir un transporte o cliente de API inyectado; no incorporar dependencia ni acoplamiento a un proveedor externo específico sin un requisito aprobado.
-- Definir tamaño de solicitud, límites de concurrencia, tratamiento de límites de tasa, timeout, cancelación y resultados por elemento.
-- Especificar reintentos y recuperación con idempotencia para evitar duplicar acciones tras respuestas inciertas. No reintentar operaciones no idempotentes sin una garantía comprobada.
-- Mantener credenciales fuera de los datos batch y de logs; propagar errores de autenticación, transporte y respuesta de forma observable.
-
-#### 8.11.4 — Adaptadores de entrada, recuperación y documentación
-
-- Si CSV se incluye en el alcance aprobado, procesarlo en streaming con validación de encabezados, conversión explícita de tipos y reporte de errores por fila; definir soporte de codificación, delimitadores y campos multilínea a partir de requisitos reales.
-- Decidir si hacen falta checkpoints/reanudación y persistencia de estado; incorporarlos solo con semántica definida para operaciones repetidas y fallos parciales.
-- Documentar el contrato público, límites configurables, garantías, diferencias entre acciones de base de datos y de API, y ejemplos reproducibles.
-
-**Criterios de aceptación.** Pruebas demuestran selección de acciones por caso, procesamiento acotado de lotes grandes, orden y concurrencia acordados, validación de filas, operaciones masivas parametrizadas, resultados parciales explícitos y manejo seguro de fallos/reintentos. Las pruebas de base de datos usan instancias aisladas y datos sintéticos; los envíos externos se prueban con un transporte controlado. Ninguna integración depende de credenciales reales ni envía datos de prueba a servicios de terceros.
-
-**Avance del 1 de diciembre de 2026 — fase MVP activa.** Se añadió `packages/batch` como crate `tyorm-batch` y paquete `@tyorm/batch`; el motor Rust depende directamente del crate CSV y concentra validación, reglas, clasificación, chunks, control de concurrencia, cancelación cooperativa y resultados. La API TypeScript recibe un `BatchEntitySchema` de Core y usa dispatchers inyectados para Core/API. Se aprobaron las reglas exactas `equals`, `notEquals`, `in`, `notIn`, `exists`, `notExists`, `isEmpty` e `isNotEmpty`; también las semánticas de `CONTINUE_ON_ERROR`, `FAIL_FAST`, AbortSignal, `UNKNOWN` por fallo de chunk y ausencia de retries/atomicidad global/exactly-once. Core ahora expone los contratos batch compartidos.
-
-**Validación conocida y pendientes al registrar este avance.**
-
-- Anteriormente pasaron cinco pruebas unitarias Rust; el addon nativo se compiló en release y el typecheck de TypeScript pasó antes de las últimas modificaciones de métricas y reporte. Esos resultados deben repetirse en el árbol final.
-- El comando combinado que iba a reconstruir el addon y ejecutar `test:typescript` fue interrumpido; no hay resultado confirmable de esa suite. No tratarlo como fallo ni como aprobación.
-- Pendientes: repetir `cargo fmt --check`, `cargo test -p tyorm-batch` y Clippy; rebuild/typecheck/tests/build del paquete; verificar cancelación con dispatch activo, contabilidad `FAIL_FAST`, protocolo y resultado parcial; ejecutar typecheck/tests pertinentes de Core y regresión workspace; revisar tarball/consumidor externo.
-- Cambiaron `Cargo.toml`, `Cargo.lock`, `package.json` y `pnpm-lock.yaml`; `pnpm audit` está pendiente. La regeneración offline informó que el lockfile previo tenía una clave YAML duplicada; inspeccionar el diff generado antes del cierre.
-- No se ejecutó integración real con bases de datos. El MVP no asume atomicidad de trabajo, retries, compensaciones ni exactly-once; los límites de transacción siguen en Core/dispatcher.
-
-Validación del 2 de diciembre de 2026. Se corrigió la decodificación de los mensajes JSON de NAPI y se verificó la fase 3 de @tyorm/batch. Pasaron formato Rust, Clippy, build nativo y TypeScript, 5 pruebas Rust y 10 TypeScript de Batch, y typecheck y pruebas del monorepo. Se inspeccionó el lockfile y pnpm audit no reportó vulnerabilidades conocidas. Un consumidor ESM externo en Node.js 24.22.3 para Windows x64 instaló los tarballs, pasó typecheck y procesó un CSV con un dispatcher inyectado. Continúa la fase 4 para endurecimiento y validación de distribución. El MVP sigue sin pruebas de despacho contra bases de datos reales.
-
-Validación de la fase 4 el 2 de diciembre de 2026. Batch detiene nuevas admisiones ante respuestas inválidas del dispatcher y conserva el resultado UNKNOWN del bloque iniciado. Pasaron 5 pruebas Rust y 15 TypeScript de Batch, formato y Clippy, typecheck estricto de pruebas, build, typecheck y regresión del monorepo y pnpm audit. Se inspeccionó el tarball y se verificó la API ESM en una instalación externa nueva con Node.js 24.22.3 sobre Windows x64. Otras plataformas nativas y el despacho contra bases reales siguen pendientes de validación. Las extensiones de fase 5 requieren un contrato acordado.
-
-Fase 5 validada el 2 de diciembre de 2026. La primera versión funcional de Batch incluye startsWith, endsWith y contains. Los patrones distinguen mayúsculas y minúsculas. Un patrón vacío coincide con cualquier campo presente y los campos ausentes no coinciden. Pasaron build nativo y TypeScript, formato Rust, Clippy, typecheck del monorepo, 6 pruebas Rust y 16 TypeScript. Los adaptadores adicionales y el reporte en streaming quedan para versiones futuras. Las escrituras masivas nativas corresponden a Core y los drivers.
+Validación del 3 de diciembre de 2026. Pasaron el build, el typecheck y 499 pruebas del monorepo. Una instalación limpia del ejemplo descargó Ferron 0.1.1 desde npm y pasó las siete pruebas, incluida la integración con PostgreSQL 17 aislado. pnpm audit no reportó vulnerabilidades conocidas.
 
 ## 9. Comandos de validación
 
