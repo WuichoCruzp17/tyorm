@@ -1,4 +1,4 @@
-import type { BatchActionType } from '@tyorm/core';
+import type { BatchActionType } from './batch-classification.contract.js';
 
 export type BatchRuleCondition =
     | {

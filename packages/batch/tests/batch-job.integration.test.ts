@@ -6,7 +6,7 @@ import type {
     BatchDbExecutor,
     BatchDbMutationRequest,
     BatchEntitySchema,
-} from '@tyorm/core';
+} from '../typescript/index.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { executeBatch } from '../typescript/index.js';
@@ -30,11 +30,9 @@ async function createCsv(contents: string): Promise<string> {
 
 const schema: BatchEntitySchema = {
     entityName: 'User',
-    tableName: 'users',
     columns: [
         {
             propertyName: 'id',
-            columnName: 'user_id',
             dataType: 'integer',
             nullable: false,
             isPrimaryKey: true,
@@ -43,7 +41,6 @@ const schema: BatchEntitySchema = {
         },
         {
             propertyName: 'name',
-            columnName: 'display_name',
             dataType: 'string',
             nullable: false,
             isPrimaryKey: false,
@@ -52,7 +49,6 @@ const schema: BatchEntitySchema = {
         },
         {
             propertyName: 'operation',
-            columnName: 'operation',
             dataType: 'string',
             nullable: true,
             isPrimaryKey: false,

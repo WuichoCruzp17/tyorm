@@ -2,7 +2,7 @@ import { createServer, type ServerResponse } from 'node:http';
 import { mkdtemp, open, rmdir, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { batchNativeAllocatedBytes, BatchConfigurationError, BatchSourceError } from '@tyorm/batch';
+import { batchNativeAllocatedBytes, BatchConfigurationError, BatchSourceError } from '@ferron-engine/batch';
 import { DataSource } from '@tyorm/core';
 import { postgresProvider } from '@tyorm/postgres';
 import { Customer } from './customer.js';

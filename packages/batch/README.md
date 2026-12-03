@@ -42,7 +42,11 @@ const report = await executeBatch({
 });
 ```
 
-The schema and database dispatcher use the public batch contracts from `@tyorm/core`. CSV headers and rule fields use entity property names. The database dispatcher remains responsible for calling Core; this package does not compile SQL or own database connections or transactions.
+Import the schema, executor and report types from `@tyorm/batch`. CSV headers
+and rule fields use schema property names. Physical table, schema and column
+names are optional. Applications supply dispatchers for their own storage or
+API. The TyORM customer import example provides an adapter that maps Core
+metadata and calls its PostgreSQL repository.
 
 ### Rule operators
 

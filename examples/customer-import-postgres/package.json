@@ -10,7 +10,7 @@
     "test": "npm run build && node --test dist/tests/*.test.js"
   },
   "dependencies": {
-    "@tyorm/batch": "0.1.0",
+    "@ferron-engine/batch": "file:./ferron-engine-batch-0.1.0.tgz",
     "@tyorm/core": "0.1.0",
     "@tyorm/postgres": "0.1.0"
   },

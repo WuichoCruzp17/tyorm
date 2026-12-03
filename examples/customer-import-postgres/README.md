@@ -1,6 +1,6 @@
 # Importación de clientes CSV a PostgreSQL
 
-Proyecto TypeScript independiente que expone `POST /customers/import`. Node.js recibe el archivo, TyORM Batch valida y clasifica las filas, y el ejecutor usa Core y el driver PostgreSQL para guardar los clientes.
+Proyecto TypeScript independiente que expone `POST /customers/import`. Node.js recibe el archivo, Ferron valida y clasifica las filas, y el ejecutor usa Core y el driver PostgreSQL para guardar los clientes.
 
 | Ruta | Responsabilidad |
 | --- | --- |
@@ -11,30 +11,57 @@ Proyecto TypeScript independiente que expone `POST /customers/import`. Node.js r
 | `fixtures/customers.csv` | CSV sintético de ejemplo |
 | `tests/` | Pruebas de mapeo, Batch, HTTP y PostgreSQL |
 
-## Instalar en macOS o Linux
+## Instalar con los repositorios locales
 
 Requisitos del ejemplo. Node.js 24, pnpm 10.0.0, Rust y Cargo, herramientas nativas de compilación y un servidor PostgreSQL accesible. Ejecuta los builds en la misma plataforma donde correrá el addon.
 
-Desde la raíz de TyORM:
+El ejemplo usa un tarball local de `@ferron-engine/batch` mientras se prepara su publicación.
+Clona Ferron junto a TyORM, de forma que ambos repositorios compartan el mismo
+directorio padre. Ejecuta los builds en la plataforma donde correrá el addon.
+
+Desde la raíz de TyORM, en PowerShell:
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm --filter @tyorm/core build
+pnpm --filter @tyorm/postgres build
+
+$example = (Resolve-Path .\examples\customer-import-postgres).Path
+Push-Location ..\ferron
+pnpm install --frozen-lockfile
+pnpm build
+pnpm pack --pack-destination $example
+Pop-Location
+
+Push-Location .\packages\core
+pnpm pack --pack-destination $example
+Pop-Location
+Push-Location .\packages\drivers\postgres
+pnpm pack --pack-destination $example
+Pop-Location
+
+Set-Location $example
+npm install --no-save --no-package-lock ./tyorm-core-0.1.0.tgz ./tyorm-postgres-0.1.0.tgz
+npm test
+```
+
+En macOS o Linux, puedes ejecutar las mismas operaciones con estas rutas:
 
 ```bash
 pnpm install --frozen-lockfile
-cargo fetch --locked
 pnpm --filter @tyorm/core build
 pnpm --filter @tyorm/postgres build
-pnpm --filter @tyorm/batch-csv build
-pnpm --filter @tyorm/batch-csv build:ts
-pnpm --filter @tyorm/batch build
 
 example_dir="$PWD/examples/customer-import-postgres"
-tarball_dir="$(mktemp -d)"
-for pkg in packages/core packages/drivers/postgres packages/batch-sources/csv packages/batch; do
-  (cd "$pkg" && pnpm pack --pack-destination "$tarball_dir") || exit 1
+(cd ../ferron && pnpm install --frozen-lockfile && pnpm build && pnpm pack --pack-destination "$example_dir") || exit 1
+for pkg in packages/core packages/drivers/postgres; do
+  (cd "$pkg" && pnpm pack --pack-destination "$example_dir") || exit 1
 done
 cd "$example_dir"
-npm install --no-save --no-package-lock "$tarball_dir"/*.tgz
+npm install --no-save --no-package-lock ./tyorm-core-0.1.0.tgz ./tyorm-postgres-0.1.0.tgz
 npm test
 ```
+
 
 ## Preparar PostgreSQL y ejecutar
 
@@ -75,7 +102,7 @@ Este servidor local demuestra el flujo completo. Si lo integras en tu API, conse
 
 El archivo usado fue **Customers (2 000 000 filas)** de Datablist. El CSV descomprimido medía **349 423 206 bytes (333.24 MiB)** y tenía 12 columnas. Para reproducir la carga, descarga la variante de 2 millones de filas y guárdala como `customers-2000000.csv`. El CSV pequeño de `fixtures/` se usa en las pruebas automatizadas. [Datablist — Download Sample CSV Files](https://www.datablist.com/learn/csv/download-sample-csv-files#customers)
 
-Las ejecuciones manuales del 2 de diciembre de 2026 se realizaron en Windows, enviando el CSV mediante `curl.exe` al servidor local con destino PostgreSQL. Se procesó un bloque activo de hasta 100 filas a la vez. Las tres cargas terminaron con `COMPLETED`, **2 000 000 filas leídas y guardadas**, **20 000 bloques correctos**, y cero filas rechazadas, desconocidas o sin despachar.
+Las ejecuciones manuales anteriores a la migración a Ferron, del 2 de diciembre de 2026, se realizaron en Windows, enviando el CSV mediante `curl.exe` al servidor local con destino PostgreSQL. Se procesó un bloque activo de hasta 100 filas a la vez. Las tres cargas terminaron con `COMPLETED`, **2 000 000 filas leídas y guardadas**, **20 000 bloques correctos**, y cero filas rechazadas, desconocidas o sin despachar.
 
 | Configuración | Tiempo aproximado | Filas/s aproximadas | Pico de RSS muestreado |
 | --- | ---: | ---: | ---: |
@@ -101,6 +128,51 @@ curl.exe --show-error --include -H "Content-Type: text/csv" --data-binary "@cust
 
 - **Guardado por lotes.** Pasaron 314 pruebas de Core, 125 del driver PostgreSQL y 6 del ejemplo en la ejecución focalizada. La integración con un PostgreSQL aislado verificó inserción, actualización por clave repetida y rollback de un bloque con una fecha inválida.
 - **Modo de métricas.** Pasaron 7 pruebas Rust, 18 TypeScript de Batch y 3 HTTP del ejemplo. Se verificaron los contadores completos con una mezcla de éxitos, rechazos y fallos, así como el límite de las colecciones de diagnóstico.
+
+### Validación después de migrar a Ferron
+
+El ejemplo se instaló desde cero con los tarballs de Ferron, Core y PostgreSQL
+en Windows x64. Pasaron las siete pruebas del ejemplo, incluida la integración
+de PostgreSQL con inserción, actualización, claves repetidas y rollback.
+
+En una instancia temporal de PostgreSQL 17 se enviaron **20 000 filas
+sintéticas** por HTTP. La respuesta fue `COMPLETED`, con **200 bloques
+correctos**, cero rechazos y cero fallos. El tiempo de cliente hasta recibir
+y decodificar la respuesta fue **1.684 s**. Los picos muestreados fueron
+**0.31 MiB** en asignaciones de Rust, **28.87 MiB** de heap de JavaScript y
+**99.75 MiB** de RSS. Esta medición verifica el flujo con Ferron.
+
+La carga posterior con el CSV **Customers de Datablist** confirmó HTTP 200
+y estado `COMPLETED`. Se leyeron y guardaron **2 000 000 filas** en
+**20 000 bloques**, con cero rechazos, resultados desconocidos, filas sin
+despachar y bloques fallidos. Ambas configuraciones de la tabla usan
+`saveMany` y `reportMode: 'metrics'`.
+
+| Medición (MiB, inicio / pico muestreado / fin) | Batch en TyORM | Ferron |
+| --- | ---: | ---: |
+| Asignaciones vivas de Rust | 0.01 / 0.69 / 0.01 | 0.01 / 0.65 / 0.01 |
+| Heap de JavaScript | 9.42 / 67.81 / 21.58 | 8.97 / 66.82 / 22.95 |
+| RSS del proceso | 82.00 / 185.96 / 184.69 | 76.64 / 184.93 / 182.51 |
+
+La primera ejecución con Ferron tuvo un pico de RSS de **184.93 MiB** y
+su duración no quedó registrada.
+
+Una segunda ejecución con Ferron tardó aproximadamente **3 min 16 s**
+(**10 204 filas/s**). Guardó las mismas **2 000 000 filas en 20 000 bloques**
+correctos, sin rechazos ni fallos.
+
+| Medición (MiB, inicio / pico muestreado / fin) | Segunda ejecución con Ferron |
+| --- | ---: |
+| Asignaciones vivas de Rust | 0.01 / 0.65 / 0.01 |
+| Heap de JavaScript | 8.98 / 67.25 / 33.59 |
+| RSS del proceso | 177.01 / 201.29 / 196.29 |
+
+El tiempo estimado fue cuatro segundos menor que los **3 min 20 s** anteriores
+a la migración. Es una diferencia observada entre ejecuciones manuales.
+La segunda ejecución con Ferron arrancó con un RSS de **177.01 MiB**,
+frente a **76.64 MiB** en la primera. Los valores iniciales aportan contexto
+para comparar los picos.
+
 
 ## Modos de reporte
 

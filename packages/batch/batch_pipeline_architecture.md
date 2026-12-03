@@ -13,7 +13,7 @@ This document describes the architecture, package boundaries, execution flow, an
 
 ```text
 packages/
-├── core/                         # (@tyorm/core) Entity metadata, batch contracts, SQL AST, DataSource, transactions
+├── core/                         # (@tyorm/core) Entity metadata, SQL AST, DataSource, transactions
 ├── drivers/                      # TypeScript database drivers (postgres, mysql, sqlite, sqlserver)
 ├── batch/                        # (@tyorm/batch) Rust batch engine & TS bindings (rules, classification, chunking)
 └── batch-sources/                # Pluggable ingestion adapters implemented in Rust
@@ -26,7 +26,7 @@ packages/
 
 | Package | Runtime | Primary Responsibilities |
 | :--- | :--- | :--- |
-| **`@tyorm/core`** | TypeScript | Defines shared batch contracts, compiles parameterized SQL per dialect, and manages connection pools and transactions. |
+| **`@tyorm/core`** | TypeScript | Provides entity metadata, resolves mutations, and manages connection pools and transactions. |
 | **`@tyorm/drivers/*`** | TypeScript | Executes compiled single and multi-row mutations over active database connections (`PostgreSQL`, `MySQL`, `SQLite`, `SQL Server`). |
 | **`@tyorm/batch-csv`** | Rust | **First line of defense.** Streams CSV input with backpressure, detects formatting/encoding errors, normalizes values, and flags suspicious characters or structural anomalies with exact line traceability. |
 | **`@tyorm/batch`** | Rust + TypeScript | Rust reads the CSV crate directly, validates and classifies records, applies backpressure and concurrency limits, and records outcomes. TypeScript adapts chunks to injected Core database/API dispatchers and exposes the public package API. |
@@ -164,7 +164,7 @@ sequenceDiagram
 
    ```ts
    import { executeBatch } from '@tyorm/batch';
-   import type { BatchEntitySchema, BatchDbExecutor } from '@tyorm/core';
+   import type { BatchEntitySchema, BatchDbExecutor } from '@tyorm/batch';
 
    const report = await executeBatch({
        source: { type: 'csv', path: './users.csv' },
@@ -189,3 +189,28 @@ sequenceDiagram
    ```
 
    Batch rule fields and CSV headers use Core entity **property names**, not physical SQL column names. A configured `CsvReaderOptions.trim` may normalize source values before they reach the rule evaluator; the evaluator itself never trims or normalizes. CSV field conversion for supported scalar types occurs in the Rust batch engine, while unsupported/custom data types remain strings for the dispatcher to handle.
+## Independent package migration
+
+Batch owns its public TypeScript schema, classifications, dispatcher contracts
+and reports. Applications may use an in-memory dispatcher and a schema with
+only logical property names. The TyORM integration maps entity metadata to those
+contracts and delegates writes to Core and its database driver. Core continues
+to export its existing batch contracts for its own consumers.
+
+This phase removes the dependency on Core from Batch. The package name and
+the CSV dependency remain in place for the repository extraction phase.
+
+Validation on 2026-12-02 used a fresh external Windows x64 application with
+the Batch and CSV tarballs. TypeScript compiled the consumer, and Node.js
+processed two records with an in-memory dispatcher. Core was absent from
+the installation. The TypeScript consumer used the ESNext.Disposable
+library for the CSV package declarations. Seven Rust tests, eighteen Batch
+TypeScript tests, workspace typechecking, and six customer example tests
+passed, including the isolated PostgreSQL integration.
+
+The TyORM PostgreSQL example now consumes Ferron from a local tarball.
+Core continues to map entity metadata and own transactional writes. The
+integration passed an isolated PostgreSQL 17 run, including a synthetic
+20,000-row HTTP load. A follow-up Datablist run saved two million rows in
+20,000 chunks with zero failures and a sampled RSS peak of 184.93 MiB
+versus 185.96 MiB before migration. A second Ferron run saved the same number of rows in approximately 3 min 16 s, with a sampled RSS peak of 201.29 MiB. See the [customer import results](../../examples/customer-import-postgres/README.md#validación-después-de-migrar-a-ferron).

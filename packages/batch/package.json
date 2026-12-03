@@ -38,8 +38,7 @@
         "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\""
     },
     "dependencies": {
-        "@tyorm/batch-csv": "workspace:*",
-        "@tyorm/core": "workspace:*"
+        "@tyorm/batch-csv": "workspace:*"
     },
     "devDependencies": {
         "@napi-rs/cli": "^3.11.1",

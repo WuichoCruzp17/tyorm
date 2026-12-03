@@ -1,5 +1,5 @@
+import type { BatchActionType, ClassifiedBatchItem } from '../contracts/batch-classification.contract.js';
 import type {
-    BatchActionType,
     BatchChunkOutcome,
     BatchExecutionError,
     BatchExecutionMetrics,
@@ -9,8 +9,7 @@ import type {
     BatchItemOutcomeStatus,
     BatchSourcePosition,
     BatchStructuredError,
-    ClassifiedBatchItem,
-} from '@tyorm/core';
+} from '../contracts/batch-report.contract.js';
 
 import { BatchProtocolError } from '../errors/batch-errors.js';
 

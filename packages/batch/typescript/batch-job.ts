@@ -1,14 +1,16 @@
+import type { BatchActionType } from './contracts/batch-classification.contract.js';
 import type {
-    BatchActionType,
     BatchDbAction,
     BatchDbExecutor,
     BatchDbMutationRecord,
     BatchDbMutationRequest,
+} from './contracts/batch-executor.contract.js';
+import type {
     BatchExecutionError,
     BatchExecutionMetrics,
     BatchExecutionReport,
     BatchItemOutcome,
-} from '@tyorm/core';
+} from './contracts/batch-report.contract.js';
 
 import type { BatchJobOptions } from './contracts/batch-job-options.contract.js';
 import type { BatchExecutionPolicy } from './contracts/batch-rule.contract.js';

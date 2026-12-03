@@ -29,9 +29,6 @@ importers:
       '@tyorm/batch-csv':
         specifier: workspace:*
         version: link:../batch-sources/csv
-      '@tyorm/core':
-        specifier: workspace:*
-        version: link:../core
     devDependencies:
       '@napi-rs/cli':
         specifier: ^3.11.1

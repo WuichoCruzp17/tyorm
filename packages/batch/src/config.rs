@@ -38,7 +38,7 @@ pub struct BatchConfig {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BatchEntitySchema {
     pub entity_name: String,
-    pub table_name: String,
+    pub table_name: Option<String>,
     #[serde(default)]
     pub schema: Option<String>,
     pub columns: Vec<BatchEntityColumn>,
@@ -49,7 +49,7 @@ pub struct BatchEntitySchema {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BatchEntityColumn {
     pub property_name: String,
-    pub column_name: String,
+    pub column_name: Option<String>,
     pub data_type: String,
     pub nullable: bool,
     pub is_primary_key: bool,
@@ -135,7 +135,9 @@ impl BatchConfig {
                 self.version
             ));
         }
-        if self.schema.entity_name.is_empty() || self.schema.table_name.is_empty() {
+        if self.schema.entity_name.is_empty()
+            || self.schema.table_name.as_deref().is_some_and(str::is_empty)
+        {
             return Err("The entity and table names must not be empty.".to_owned());
         }
         if self.chunk_size == 0 || self.concurrency == 0 {
@@ -147,7 +149,9 @@ impl BatchConfig {
 
         let mut properties = std::collections::HashSet::new();
         for column in &self.schema.columns {
-            if column.property_name.is_empty() || column.column_name.is_empty() {
+            if column.property_name.is_empty()
+                || column.column_name.as_deref().is_some_and(str::is_empty)
+            {
                 return Err("Column propertyName and columnName must not be empty.".to_owned());
             }
             if !properties.insert(column.property_name.as_str()) {

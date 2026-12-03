@@ -1,5 +1,5 @@
-import { executeBatch } from '@tyorm/batch';
-import { TransactionError, type BatchDbExecutor, type BatchDbMutationRequest, type DataSource } from '@tyorm/core';
+import { executeBatch, type BatchDbExecutor, type BatchDbMutationRequest } from '@ferron-engine/batch';
+import { TransactionError, type DataSource } from '@tyorm/core';
 import { Customer, customerBatchSchema, mapCustomer } from './customer.js';
 
 function databaseErrorCode(error: unknown): string | undefined {

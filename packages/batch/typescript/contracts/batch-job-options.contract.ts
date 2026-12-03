@@ -1,8 +1,5 @@
-import type {
-    BatchDbExecutor,
-    BatchEntitySchema,
-    ExternalApiClient,
-} from '@tyorm/core';
+import type { BatchEntitySchema } from './batch-entity-schema.contract.js';
+import type { BatchDbExecutor, ExternalApiClient } from './batch-executor.contract.js';
 import type { CsvReaderOptions } from '@tyorm/batch-csv';
 
 import type { BatchExecutionPolicy, BatchRule } from './batch-rule.contract.js';

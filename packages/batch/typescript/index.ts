@@ -12,3 +12,7 @@ export {
 } from './errors/batch-errors.js';
 
 export { batchNativeAllocatedBytes } from './native/native-batch-session.js';
+export type * from './contracts/batch-classification.contract.js';
+export type * from './contracts/batch-entity-schema.contract.js';
+export type * from './contracts/batch-executor.contract.js';
+export type * from './contracts/batch-report.contract.js';
