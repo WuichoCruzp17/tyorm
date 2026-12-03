@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { SqlServerConnection } from '../src/connection/sqlserver-connection';
+import { SqlServerSelectCompiler } from '../src/query/compiler';
 
 const mocks = vi.hoisted(() => {
     const request = {
@@ -72,6 +73,19 @@ it('binds query values as named parameters and maps rows and affected counts', a
     expect(mocks.request.input).toHaveBeenNthCalledWith(1, 'p0', "O'Brien");
     expect(mocks.request.input).toHaveBeenNthCalledWith(2, 'p1', 42n);
     expect(mocks.request.query).toHaveBeenCalledWith('SELECT @p0, @p1');
+});
+
+it('uses the MERGE count rather than counts emitted by triggers', async () => {
+    mocks.request.query.mockResolvedValue({
+        recordsets: [[{ tyormAffectedRows: 2 }]], rowsAffected: [8, 2]
+    });
+    const pool = { request: vi.fn(() => mocks.request) };
+    const connection = new SqlServerConnection(pool as never);
+    const query = new SqlServerSelectCompiler().compileSaveMany({
+        table: 'items', schema: undefined, columns: ['id'],
+        rows: [[1], [2]], conflictColumns: ['id'], updateColumns: []
+    });
+    await expect(connection.execute(query)).resolves.toEqual({ rows: [], affectedRows: 2 });
 });
 
 it('uses the transaction-bound request and rolls back before release', async () => {

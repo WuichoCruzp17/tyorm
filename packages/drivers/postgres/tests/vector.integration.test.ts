@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { Column, DataSource, Entity, PrimaryKey, column, vectorDistance } from '@tyorm/core';
+import { Column, DataSource, Entity, PrimaryKey, column, vectorDistance } from '@tyorm-project/core';
 import { postgresProvider } from '../src';
 
 @Entity({ name: 'vector_documents' })

@@ -1,7 +1,7 @@
 import {
     and, avg, between, column, count, eq, gte, inList, like, literal, max, min,
     or, param, sum, type DatabaseConnection, type SelectQuery, type SqlCompiler
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 import { Department, Employee, resolver } from './models.js';
 
 export const employeeQuery = {

@@ -19,7 +19,7 @@ import {
     param,
     sum,
     type SelectQuery
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 import { expect, it } from 'vitest';
 import { SqlServerSelectCompiler } from '../src/query/compiler';
 
@@ -532,4 +532,18 @@ it('compiles assigned-key upserts with a serializable merge hint and bound assig
             'INSERTED.[setting_value] AS [value];',
         parameters: [2, 'locale', 'en', "O'Brien"]
     });
+});
+
+it('compiles a parameterized multi-row merge on the complete primary key', () => {
+    const compiler = new SqlServerSelectCompiler();
+    const query = {
+        table: 'records', schema: 'app', columns: ['tenant_id', 'id', 'label'],
+        rows: [[7, 1, "O'Brien"], [7, 2, null]], conflictColumns: ['tenant_id', 'id'], updateColumns: ['label']
+    };
+    expect(compiler.compileSaveMany(query)).toEqual({
+        sql: 'MERGE [app].[records] WITH (HOLDLOCK) AS [target] USING (VALUES (@p0, @p1, @p2), (@p3, @p4, @p5)) AS [source] ([tenant_id], [id], [label]) ON [target].[tenant_id] = [source].[tenant_id] AND [target].[id] = [source].[id] WHEN MATCHED THEN UPDATE SET [label] = [source].[label] WHEN NOT MATCHED THEN INSERT ([tenant_id], [id], [label]) VALUES ([source].[tenant_id], [source].[id], [source].[label]); SELECT @@ROWCOUNT AS [tyormAffectedRows];',
+        parameters: [7, 1, "O'Brien", 7, 2, null]
+    });
+    expect(() => compiler.compileSaveMany({ ...query, rows: Array.from({ length: 700 }, () => [1, 2, 3]) }))
+        .toThrow('SQL Server bind limit');
 });

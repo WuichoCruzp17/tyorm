@@ -40,6 +40,13 @@ test('accepts raw CSV over HTTP and returns validation results', async (context)
 
         issues: [{ line: '3' }],
     });
+    assert(result !== null && typeof result === 'object' && 'timing' in result);
+    const { timing } = result;
+    assert(timing !== null && typeof timing === 'object');
+    assert('uploadMs' in timing && typeof timing.uploadMs === 'number' && timing.uploadMs >= 0);
+    assert('processingMs' in timing && typeof timing.processingMs === 'number' && timing.processingMs >= 0);
+    assert('totalMs' in timing && typeof timing.totalMs === 'number');
+    assert(timing.totalMs >= Math.max(timing.uploadMs, timing.processingMs));
     assert.equal((await fetch(url, { method: 'POST', body: '{}' })).status, 415);
 });
 
@@ -84,4 +91,5 @@ test('summarizes a failed block in plain text by default', async (context) => {
     assert.match(summary, /Rust \(asignaciones vivas\): \d+\.\d{2} \/ \d+\.\d{2} \/ \d+\.\d{2}/);
     assert.match(summary, /JavaScript \(heap usado\): \d+\.\d{2}/);
     assert.match(summary, /Proceso \(RSS\): \d+\.\d{2}/);
+    assert.match(summary, /Tiempo \(s\): recepción \d+\.\d{3}, procesamiento \d+\.\d{3}, total \d+\.\d{3}/);
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     Column, DataSource, Entity, JoinColumn, ManyToOne, PrimaryKey,
     column, count, eq, gte, param, type DataSourceOptions, type DriverProvider, type SelectQuery
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 import { postgresProvider } from '../src';
 import { sqliteProvider } from '../../sqlite/src';
 import { mysqlProvider } from '../../mysql/src';

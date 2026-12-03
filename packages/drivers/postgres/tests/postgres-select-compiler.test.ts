@@ -26,14 +26,14 @@ import {
     JoinColumn,
     ManyToMany,
     JoinTable
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 
 import type {
     EntityTarget,
     QueryJoin,
     QueryPredicate,
     ResolvedSelectQuery
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 
 import {
     PostgresSelectCompiler

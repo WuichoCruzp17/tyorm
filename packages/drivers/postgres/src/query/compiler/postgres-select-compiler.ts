@@ -11,7 +11,7 @@ import type {
     ResolvedJoin,
     ResolvedJoinCondition,
     ResolvedJoinColumn
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 
 import {
     PostgresSqlDialect

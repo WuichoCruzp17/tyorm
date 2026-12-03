@@ -1,57 +1,72 @@
-# Importación de clientes CSV a PostgreSQL
+# Importing customers from CSV into PostgreSQL
 
-Proyecto TypeScript independiente que expone `POST /customers/import`. Node.js recibe el archivo, TyORM Batch valida y clasifica las filas, y el ejecutor usa Core y el driver PostgreSQL para guardar los clientes.
+This standalone TypeScript project exposes `POST /customers/import`. Node.js receives the file, Ferron validates and classifies its rows, and the dispatcher uses Core and the PostgreSQL driver to save customers.
 
-| Ruta | Responsabilidad |
+| Path | Responsibility |
 | --- | --- |
-| `src/server.ts` | Entrada HTTP, archivo temporal, cancelación y respuesta HTTP |
-| `src/customer.ts` | Entidad, metadatos, encabezados CSV y conversión a propiedades de la entidad |
-| `src/import-customers.ts` | Configuración de Batch y ejecutor transaccional inyectado |
-| `sql/001-customers.sql` | Creación de la tabla `public.customers` |
-| `fixtures/customers.csv` | CSV sintético de ejemplo |
-| `tests/` | Pruebas de mapeo, Batch, HTTP y PostgreSQL |
+| `src/server.ts` | HTTP upload, temporary file handling, cancellation, and response |
+| `src/customer.ts` | Entity metadata and mapping from CSV headers to entity properties |
+| `src/import-customers.ts` | Batch configuration and the injected transactional dispatcher |
+| `sql/001-customers.sql` | Creates the `public.customers` table |
+| `fixtures/customers.csv` | Synthetic sample CSV |
+| `tests/` | Mapping, Batch, HTTP, and PostgreSQL tests |
 
-## Instalar en macOS o Linux
+## Install the example
 
-Requisitos del ejemplo. Node.js 24, pnpm 10.0.0, Rust y Cargo, herramientas nativas de compilación y un servidor PostgreSQL accesible. Ejecuta los builds en la misma plataforma donde correrá el addon.
+You need Node.js 24, pnpm 10.0.0, and a reachable PostgreSQL server. The example installs `@ferron-engine/batch@0.1.1` from npm. Build and pack Core and the PostgreSQL driver from this repository.
 
-Desde la raíz de TyORM:
+From the TyORM root in PowerShell, run the following commands.
 
-```bash
+```powershell
 pnpm install --frozen-lockfile
-cargo fetch --locked
-pnpm --filter @tyorm/core build
-pnpm --filter @tyorm/postgres build
-pnpm --filter @tyorm/batch-csv build
-pnpm --filter @tyorm/batch-csv build:ts
-pnpm --filter @tyorm/batch build
+pnpm --filter @tyorm-project/core build
+pnpm --filter @tyorm-project/postgres build
 
-example_dir="$PWD/examples/customer-import-postgres"
-tarball_dir="$(mktemp -d)"
-for pkg in packages/core packages/drivers/postgres packages/batch-sources/csv packages/batch; do
-  (cd "$pkg" && pnpm pack --pack-destination "$tarball_dir") || exit 1
-done
-cd "$example_dir"
-npm install --no-save --no-package-lock "$tarball_dir"/*.tgz
+$example = (Resolve-Path .\examples\customer-import-postgres).Path
+Push-Location .\packages\core
+pnpm pack --pack-destination $example
+Pop-Location
+Push-Location .\packages\drivers\postgres
+pnpm pack --pack-destination $example
+Pop-Location
+
+Set-Location $example
+npm install --no-save --no-package-lock ./tyorm-core-0.1.0.tgz ./tyorm-postgres-0.1.0.tgz
 npm test
 ```
 
-## Preparar PostgreSQL y ejecutar
+On macOS or Linux, use these commands instead.
 
-Crea una base de datos para el ejemplo y aplica `sql/001-customers.sql` una vez con tu usuario de migraciones. Por ejemplo, desde el proyecto:
+```bash
+pnpm install --frozen-lockfile
+pnpm --filter @tyorm-project/core build
+pnpm --filter @tyorm-project/postgres build
+
+example_dir="$PWD/examples/customer-import-postgres"
+for pkg in packages/core packages/drivers/postgres; do
+  (cd "$pkg" && pnpm pack --pack-destination "$example_dir") || exit 1
+done
+cd "$example_dir"
+npm install --no-save --no-package-lock ./tyorm-core-0.1.0.tgz ./tyorm-postgres-0.1.0.tgz
+npm test
+```
+
+## Set up PostgreSQL and run the example
+
+Create a database for the example and apply `sql/001-customers.sql` once using your migration role. From the example directory, run:
 
 ```bash
 psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U usuario_migraciones -d customers_demo -f sql/001-customers.sql
 ```
 
-Configura un usuario de aplicación con permiso de conexión, uso del esquema `public` y permisos `SELECT`, `INSERT` y `UPDATE` sobre `public.customers`. Define las variables `PGDATABASE`, `PGUSER` y `PGPASSWORD` en tu entorno. `PGHOST` y `PGPORT` usan `127.0.0.1` y `5432` por defecto. El servidor HTTP del ejemplo escucha en `127.0.0.1:3000` y permite ajustar `PORT`.
+Configure an application role with permission to connect to the database, use the `public` schema, and run `SELECT`, `INSERT`, and `UPDATE` on `public.customers`. Set `PGDATABASE`, `PGUSER`, and `PGPASSWORD` in your environment. `PGHOST` and `PGPORT` default to `127.0.0.1` and `5432`. The HTTP server listens on `127.0.0.1:3000` by default. Set `PORT` to use a different port.
 
 ```bash
 npm run build
 npm start
 ```
 
-Desde otra terminal, envía el contenido del archivo como cuerpo de la petición:
+From another terminal, send the file contents as the request body.
 
 ```bash
 curl -sS -X POST http://127.0.0.1:3000/customers/import \
@@ -59,66 +74,114 @@ curl -sS -X POST http://127.0.0.1:3000/customers/import \
   --data-binary @fixtures/customers.csv
 ```
 
-Este servidor local demuestra el flujo completo. Si lo integras en tu API, conserva `importCustomers` y el ejecutor, y usa el middleware de autenticación, autorización y carga de archivos de tu aplicación.
+The local server demonstrates the full import flow. When integrating it into your API, keep `importCustomers` and its dispatcher and use your application's authentication, authorization, and upload middleware.
 
-## Contrato de importación
+## Import contract
 
-- `Customer Id` es una clave de texto. Si ya existe, se actualiza el cliente. Si el mismo ID aparece varias veces, se guarda el último valor procesado con éxito.
-- `Index` es un entero PostgreSQL, y `First Name` y `Last Name` son obligatorios. Los campos opcionales vacíos se guardan como `NULL`. `Subscription Date` usa `YYYY-MM-DD`; PostgreSQL verifica la fecha de calendario.
-- La carga admite un archivo de hasta 400 MiB por defecto y una importación activa. Define MAX_UPLOAD_BYTES en bytes antes de iniciar el servidor para ajustar el límite. El servidor elimina el archivo temporal al terminar.
-- Cada bloque de hasta 100 registros se guarda en una transacción usando `Repository.saveMany` para enviar un upsert parametrizado. Si un identificador se repite dentro del bloque, se ejecutan varias sentencias en la misma transacción para conservar el orden. Si una escritura falla, se revierte el bloque y se detiene el despacho. Los bloques anteriores que hayan confirmado su transacción quedan guardados.
-- La respuesta predeterminada es un resumen en texto con el estado, el motivo del fallo y las estadísticas. Envía `Accept: application/json` para obtener métricas y hasta 100 incidencias con líneas y códigos. HTTP 200 puede incluir filas rechazadas. Un fallo de escritura devuelve HTTP 500.
+- `Customer Id` is a text key. An existing ID updates the customer. If the same ID appears more than once, the last successfully processed value is saved.
+- `Index` must be a PostgreSQL integer. `First Name` and `Last Name` are required. Empty optional fields are saved as `NULL`. `Subscription Date` uses `YYYY-MM-DD`, and PostgreSQL validates the calendar date.
+- The server accepts one active import and a file size of up to 400 MiB by default. Set `MAX_UPLOAD_BYTES` in bytes before starting the server to adjust the limit. The server removes the temporary file when the import finishes.
+- Each batch of up to 100 records uses a transaction and `Repository.saveMany` to execute a parameterized upsert. Repeated IDs inside a batch are written in separate statements within the same transaction to preserve order. A write failure rolls back that batch and stops dispatching new work. Previously committed batches remain saved.
+- The default response is a text summary with status, a failure reason when applicable, and statistics. Send `Accept: application/json` for metrics and up to 100 row diagnostics with line numbers and codes. HTTP 200 can include rejected rows. A write failure returns HTTP 500.
 
-`npm test` ejecuta las pruebas locales. La integración real se activa al definir `CUSTOMER_IMPORT_TEST_DATABASE=customer_import_test` y `CUSTOMER_IMPORT_TEST_PORT`, con `CUSTOMER_IMPORT_TEST_USER` y `CUSTOMER_IMPORT_TEST_PASSWORD` para la cuenta de prueba. Usa una base desechable en `127.0.0.1`, aplica la migración y deja la tabla vacía antes de ejecutar la prueba.
+Run `npm test` for the local tests. To enable the PostgreSQL integration test, set `CUSTOMER_IMPORT_TEST_DATABASE=customer_import_test` and `CUSTOMER_IMPORT_TEST_PORT`. Use `CUSTOMER_IMPORT_TEST_USER` and `CUSTOMER_IMPORT_TEST_PASSWORD` for the test role. Use a disposable database on `127.0.0.1`, apply the migration, and start with an empty table.
 
-## Resultados de la prueba de carga
+## Load test results
 
-El archivo usado fue **Customers (2 000 000 filas)** de Datablist. El CSV descomprimido medía **349 423 206 bytes (333.24 MiB)** y tenía 12 columnas. Para reproducir la carga, descarga la variante de 2 millones de filas y guárdala como `customers-2000000.csv`. El CSV pequeño de `fixtures/` se usa en las pruebas automatizadas. [Datablist — Download Sample CSV Files](https://www.datablist.com/learn/csv/download-sample-csv-files#customers)
+The test used Datablist's **Customers CSV with 2,000,000 rows**. The extracted file was **349,423,206 bytes (333.24 MiB)** and contained 12 columns. To reproduce the load, download the two-million-row variant and save it as `customers-2000000.csv`. The automated tests use the small CSV in `fixtures/`. [Datablist sample CSV files](https://www.datablist.com/learn/csv/download-sample-csv-files#customers)
 
-Las ejecuciones manuales del 2 de diciembre de 2026 se realizaron en Windows, enviando el CSV mediante `curl.exe` al servidor local con destino PostgreSQL. Se procesó un bloque activo de hasta 100 filas a la vez. Las tres cargas terminaron con `COMPLETED`, **2 000 000 filas leídas y guardadas**, **20 000 bloques correctos**, y cero filas rechazadas, desconocidas o sin despachar.
+The December 2, 2026 manual runs before the Ferron migration used `curl.exe` on Windows to send the CSV to the local server backed by PostgreSQL. The importer processed one batch of up to 100 rows at a time. All three runs finished with `COMPLETED`, **2,000,000 rows read and saved**, and **20,000 successful batches**. There were zero rejected, unknown, or undispatched rows.
 
-| Configuración | Tiempo aproximado | Filas/s aproximadas | Pico de RSS muestreado |
+| Configuration | Approximate time | Approximate rows/s | Sampled peak RSS |
 | --- | ---: | ---: | ---: |
-| `save` por fila y reporte completo | 13 min | 2 560 | — |
-| `saveMany` por bloque y reporte completo | 4 min | 8 330 | 4 754.95 MiB |
-| `saveMany` por bloque y modo `metrics` | 3 min 20 s | 10 000 | 185.96 MiB |
+| `save` per row with the full report | 13 min | 2,560 | — |
+| `saveMany` per batch with the full report | 4 min | 8,330 | 4,754.95 MiB |
+| `saveMany` per batch with `metrics` mode | 3 min 20 s | 10,000 | 185.96 MiB |
 
-El guardado por lotes redujo el tiempo observado de 13 a 4 minutos. Al conservar el guardado por lotes y cambiar el reporte a `metrics`, el pico de RSS bajó **96.1 %** y el tiempo observado fue aproximadamente 40 segundos menor. Los tiempos son estimaciones de consola de ejecuciones individuales. No se registraron tiempos separados para la recepción HTTP, Batch y PostgreSQL.
+Batch writes reduced the observed time from 13 to 4 minutes. With batch writes still enabled, switching to `metrics` reduced sampled peak RSS by **96.1%** and the observed time by about 40 seconds. These times are console estimates from individual runs. Timing for HTTP upload, Batch, and PostgreSQL was unavailable separately for these runs.
 
-| Medición | `full` con `saveMany` | `metrics` con `saveMany` |
+| Measurement | `full` with `saveMany` | `metrics` with `saveMany` |
 | --- | ---: | ---: |
-| Rust, inicio / pico / fin | 0.01 / 4 018.67 / 0.01 MiB | 0.01 / 0.69 / 0.01 MiB |
-| Heap de JavaScript, inicio / pico / fin | 7.80 / 1 606.03 / 1 606.03 MiB | 9.42 / 67.81 / 21.58 MiB |
-| RSS del proceso, inicio / pico / fin | 72.47 / 4 754.95 / 1 902.29 MiB | 82.00 / 185.96 / 184.69 MiB |
+| Rust, start / peak / end | 0.01 / 4,018.67 / 0.01 MiB | 0.01 / 0.69 / 0.01 MiB |
+| JavaScript heap, start / peak / end | 7.80 / 1,606.03 / 1,606.03 MiB | 9.42 / 67.81 / 21.58 MiB |
+| Process RSS, start / peak / end | 72.47 / 4,754.95 / 1,902.29 MiB | 82.00 / 185.96 / 184.69 MiB |
 
-Para ejecutar la misma petición en PowerShell desde el directorio donde descargaste el CSV:
+To run the same request in PowerShell, use the following command from the directory where you saved the CSV.
 
 ```powershell
 curl.exe --show-error --include -H "Content-Type: text/csv" --data-binary "@customers-2000000.csv" "http://127.0.0.1:3000/customers/import"
 ```
 
-### Pruebas verificadas
+### Verified tests
 
-- **Guardado por lotes.** Pasaron 314 pruebas de Core, 125 del driver PostgreSQL y 6 del ejemplo en la ejecución focalizada. La integración con un PostgreSQL aislado verificó inserción, actualización por clave repetida y rollback de un bloque con una fecha inválida.
-- **Modo de métricas.** Pasaron 7 pruebas Rust, 18 TypeScript de Batch y 3 HTTP del ejemplo. Se verificaron los contadores completos con una mezcla de éxitos, rechazos y fallos, así como el límite de las colecciones de diagnóstico.
+- **Batch writes.** The targeted runs passed 314 Core tests, 125 PostgreSQL driver tests, and 6 example tests. An isolated PostgreSQL integration verified inserts, updates with repeated keys, and batch rollback on an invalid date.
+- **Metrics mode.** Seven Rust tests, 18 Batch TypeScript tests, and 3 example HTTP tests passed. They verified complete counters across a mix of successful, rejected, and failed rows, as well as the diagnostic collection limits.
 
-## Modos de reporte
+### Validation after migrating to Ferron
 
-El ejemplo configura `reportMode: 'metrics'` en `src/import-customers.ts`. Puedes cambiarlo a `'full'` para comparar ambos modos con el mismo CSV. Los dos mantienen los mismos contadores, reglas de despacho y transacciones.
+A clean Windows x64 installation used the Ferron, Core, and PostgreSQL tarballs. All seven tests passed, including PostgreSQL integration for inserts, updates, repeated keys, and rollback.
 
-| Opción | Ventaja | Desventaja |
+A temporary PostgreSQL 17 instance received **20,000 synthetic rows** over HTTP. The response reported `COMPLETED`, **200 successful batches**, zero rejected rows, and zero failed batches. The client took **1.684 s** to receive and decode the response. Sampled peaks were **0.31 MiB** for Rust allocations, **28.87 MiB** for the JavaScript heap, and **99.75 MiB** for process RSS.
+
+The subsequent **Datablist Customers** load returned HTTP 200 and `COMPLETED`. It read and saved **2,000,000 rows** in **20,000 batches**, with zero rejected, unknown, or undispatched rows and zero failed batches. Both configurations below use `saveMany` and `reportMode: 'metrics'`.
+
+| Measurement (MiB, start / sampled peak / end) | Batch in TyORM | Ferron |
+| --- | ---: | ---: |
+| Live Rust allocations | 0.01 / 0.69 / 0.01 | 0.01 / 0.65 / 0.01 |
+| JavaScript heap | 9.42 / 67.81 / 21.58 | 8.97 / 66.82 / 22.95 |
+| Process RSS | 82.00 / 185.96 / 184.69 | 76.64 / 184.93 / 182.51 |
+
+The first Ferron run reached **184.93 MiB** of sampled peak RSS. Its duration was unrecorded.
+
+A second Ferron run took about **3 min 16 s** (**10,204 rows/s**). It saved the same **2,000,000 rows in 20,000 successful batches**, with zero rejections or failures.
+
+| Measurement (MiB, start / sampled peak / end) | Second Ferron run |
+| --- | ---: |
+| Live Rust allocations | 0.01 / 0.65 / 0.01 |
+| JavaScript heap | 8.98 / 67.25 / 33.59 |
+| Process RSS | 177.01 / 201.29 / 196.29 |
+
+The estimated time was four seconds lower than the **3 min 20 s** observed before migration. This was a difference between individual manual runs. The second Ferron run started at **177.01 MiB** of RSS, compared with **76.64 MiB** for the first run. Those starting values provide context for the recorded peaks.
+
+### Load test with Ferron installed from npm
+
+On December 3, 2026, the example with `@ferron-engine/batch@0.1.1` installed from npm saved **2,000,000 rows in 20,000 batches**, with zero rejections or failures. This run had no duration measurement.
+
+| Measurement (MiB, start / sampled peak / end) | Ferron 0.1.1 from npm |
+| --- | ---: |
+| Live Rust allocations | 0.01 / 0.68 / 0.01 |
+| JavaScript heap | 8.08 / 68.12 / 17.28 |
+| Process RSS | 60.53 / 182.06 / 177.80 |
+
+On a second run with the same published version, the server recorded **0.595 s** for upload, **197.644 s** for processing, and **198.263 s** total (**3 min 18.263 s**). It saved **2,000,000 rows in 20,000 batches**, with zero rejections or failures, at about **10,090 rows/s**. Processing includes Ferron and PostgreSQL. The total covers the time from the start of the server request handler until the server is ready to respond.
+
+| Measurement (MiB, start / sampled peak / end) | Ferron 0.1.1 with timing |
+| --- | ---: |
+| Live Rust allocations | 0.01 / 0.68 / 0.01 |
+| JavaScript heap | 8.03 / 71.78 / 23.53 |
+| Process RSS | 61.64 / 194.11 / 190.98 |
+
+## Report modes
+
+The example sets `reportMode: 'metrics'` in `src/import-customers.ts`. Set it to `'full'` to compare the modes with the same CSV. Both use the same counters, dispatch rules, and transactions.
+
+| Option | Benefit | Trade-off |
 | --- | --- | --- |
-| `full` (predeterminado en Batch) | Permite auditar el resultado de cada fila y bloque. También conserva las respuestas de despachos API exitosos. | El historial crece con el número de registros y se materializa en Rust y JavaScript. Las cargas grandes pueden requerir varios GiB. |
-| `metrics` (predeterminado en el ejemplo) | Conserva los totales y una muestra de incidencias. Retiene hasta 100 entradas en cada colección de diagnóstico (`items`, `chunks` y `errors`). | Omite el detalle de filas y bloques exitosos y las respuestas API exitosas. Las incidencias más allá de la muestra solo se reflejan en los contadores correspondientes. |
+| `full` (Batch default) | Retains every row and batch outcome for auditing, as well as successful API responses. | The history grows with the number of records and is materialized in Rust and JavaScript. Large imports can require several GiB. |
+| `metrics` (example default) | Keeps complete counts and up to 100 diagnostics per collection (`items`, `chunks`, and `errors`). | Omits successful row and batch outcomes and successful API responses. Incidents beyond the sample still contribute to the corresponding counters. |
 
-## Cómo interpretar las métricas
+## Interpreting the metrics
 
-| Métrica | Ventaja | Desventaja o límite |
+| Metric | Benefit | Limitation |
 | --- | --- | --- |
-| **Asignaciones vivas de Rust** | Permite seguir la memoria gestionada por el asignador del addon Batch y comprobar si se libera al cerrar la sesión. | Excluye la sobrecarga del asignador y las asignaciones directas de otras bibliotecas nativas. |
-| **Heap usado por JavaScript** | Permite detectar acumulación de objetos, como el reporte por fila decodificado en V8. | Excluye memoria nativa y parte de la memoria externa de Node.js. Depende de cuándo se ejecuta el recolector. |
-| **RSS del proceso** | Muestra la presión de memoria residente del proceso Node.js completo, con sus módulos nativos. | No atribuye el consumo a un componente. Puede permanecer elevado después de que se liberen asignaciones. |
-| **Filas y bloques** | Permiten comprobar el alcance del trabajo, los resultados conocidos y los fallos de despacho. | Una fila guardada puede ser una inserción o una actualización. Los contadores agregados no identifican por sí solos qué fila falló. |
-| **Tiempo aproximado y filas/s** | Permiten comparar cuánto tarda la carga completa con el mismo volumen. | El tiempo se estimó manualmente e incluye actividades de varias etapas. No permite atribuir la diferencia a una sola de ellas. |
+| **Live Rust allocations** | Tracks memory managed by the Batch addon's allocator and helps verify whether the session releases it when closed. | Excludes allocator overhead and direct allocations by other native libraries. |
+| **JavaScript heap used** | Helps detect retained objects, such as a per-row report decoded into V8 objects. | Excludes native memory and some of Node.js's external memory. It varies with garbage collection. |
+| **Process RSS** | Shows resident memory usage for the Node.js process and its native modules. | Covers the entire process and can remain elevated after allocations are released. |
+| **Rows and batches** | Shows the amount of work, its known outcomes, and dispatch failures. | A saved row can be an insert or an update. Aggregate counts alone cannot identify failed rows. |
+| **Approximate time and rows/s** | Helps compare end-to-end runs with the same data volume. | Manual timings cover multiple stages and cannot attribute differences to a particular stage. |
 
-La memoria se mide al inicio y al fin de Batch y se muestrea cada 100 ms entre ambos puntos. La ventana comienza después de recibir el CSV y termina cuando TypeScript recibe el reporte. La consola muestra MiB. El JSON devuelve bytes en `memory.start`, `memory.peakSampled` y `memory.end`. Las cifras de Rust, V8 y RSS se solapan y los picos breves pueden quedar fuera del muestreo. [Metodología de benchmarking de CSV](../../packages/batch-sources/csv/docs/BENCHMARKS.md#comparing-csv-ingestion-and-batch-imports)
+The server measures memory at the start and end of Batch processing and samples it every 100 ms in between. The measurement starts after the upload and ends when TypeScript receives the report. The console uses MiB. JSON responses report bytes in `memory.start`, `memory.peakSampled`, and `memory.end`. Rust, V8, and RSS figures overlap, and sampling can miss brief peaks.
+
+### Import timing
+
+The summary shows upload, processing, and total time in seconds. The JSON response includes the same measurements in milliseconds under `timing`. `uploadMs` covers receiving the CSV and writing the temporary file. `processingMs` covers Ferron and PostgreSQL through report generation. `totalMs` starts when the server receives the request and ends when it is ready to respond, including temporary file cleanup. The total excludes the client's response download.

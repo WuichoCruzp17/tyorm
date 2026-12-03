@@ -32,7 +32,7 @@ export function getRelationDeclarations(
     if (metadataSymbol === undefined) {
         throw new MetadataError(
             'Symbol.metadata is unavailable. ' +
-            'Import "@tyorm/core/register" before loading decorated entities.'
+            'Import "@tyorm-project/core/register" before loading decorated entities.'
         );
     }
 

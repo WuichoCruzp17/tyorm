@@ -7,7 +7,7 @@ import {
   it
 } from 'vitest';
 
-import { TransactionManager } from '@tyorm/core';
+import { TransactionManager } from '@tyorm-project/core';
 
 import { PostgreSQLDriver } from
   '../src/driver/postgresql-driver';

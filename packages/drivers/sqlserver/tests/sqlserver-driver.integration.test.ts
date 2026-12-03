@@ -1,4 +1,4 @@
-import type { DatabaseConnection, DriverConfig } from '@tyorm/core';
+import type { DatabaseConnection, DriverConfig } from '@tyorm-project/core';
 import {
     Column,
     DataSource,
@@ -16,7 +16,7 @@ import {
     param,
     sum,
     type SelectQuery
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 import { randomUUID } from 'node:crypto';
 import { createServer, type Socket } from 'node:net';
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -1053,6 +1053,21 @@ it('executes and cleans up mutations on unique global temporary tables', async (
             const persisted = await assignedRepository.findById(concurrentKey);
             expect(['first writer', 'second writer']).toContain(persisted?.label);
             await expect(assignedRepository.count()).resolves.toBe(2n);
+
+            const freshKey = { tenantId: 9, key: 'new' };
+            await expect(assignedRepository.saveMany([
+                { ...assignedKey, label: "O'Brien" }, { ...freshKey, label: null }
+            ])).resolves.toBe(2);
+            await expect(assignedRepository.findById(assignedKey)).resolves.toMatchObject({ label: "O'Brien" });
+            await expect(assignedRepository.findById(freshKey)).resolves.toMatchObject({ label: null });
+
+            await expect(dataSource.transaction(async scope => {
+                await expect(scope.getRepository(AssignedMutationRow).saveMany([
+                    { ...assignedKey, label: 'rolled back' }, { ...freshKey, label: 'rolled back' }
+                ])).resolves.toBe(2);
+                throw rollback;
+            })).rejects.toBe(rollback);
+            await expect(assignedRepository.findById(freshKey)).resolves.toMatchObject({ label: null });
         } finally {
             await competingDataSource.close();
         }

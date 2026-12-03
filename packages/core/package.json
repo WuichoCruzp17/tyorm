@@ -1,6 +1,6 @@
 
 {
-  "name": "@tyorm/core",
+  "name": "@tyorm-project/core",
   "version": "0.1.0",
   "description": "Core ORM engine for TyORM",
   "license": "MIT",

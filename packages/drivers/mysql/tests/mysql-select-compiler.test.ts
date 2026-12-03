@@ -1,4 +1,4 @@
-import { Column, Entity, OrmMetadataModel, PrimaryKey, QuerySemanticResolver, column, eq, getEntityMetadata, param, vectorDistance, type SelectQuery } from '@tyorm/core';
+import { Column, Entity, OrmMetadataModel, PrimaryKey, QuerySemanticResolver, column, eq, getEntityMetadata, param, vectorDistance, type SelectQuery } from '@tyorm-project/core';
 import { expect, it } from 'vitest';
 import { MySQLSelectCompiler } from '../src/query/compiler';
 import {

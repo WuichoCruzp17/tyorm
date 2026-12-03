@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { Column, DataSource, Entity, PrimaryKey, type EntityTarget } from '@tyorm/core';
+import { Column, DataSource, Entity, PrimaryKey, type EntityTarget } from '@tyorm-project/core';
 import { expect, it } from 'vitest';
 import { sqliteProvider } from '../src';
 
@@ -174,5 +174,32 @@ it('persists committed writes after closing and reopening a database file', asyn
         }
     } finally {
         rmSync(directory, { recursive: true, force: true });
+    }
+});
+
+it('saves multiple assigned keys, preserves values and rolls back a batch', async () => {
+    const source = await connectWithTables([Setting], [
+        "CREATE TABLE settings (tenant_id INTEGER NOT NULL, setting_key TEXT NOT NULL, setting_value TEXT NOT NULL CHECK (setting_value <> 'blocked'), PRIMARY KEY (tenant_id, setting_key))"
+    ]);
+    try {
+        const repository = source.getRepository(Setting);
+        const key = { tenant: 1, key: 'locale' };
+        const second = { tenant: 2, key: 'locale' };
+        await expect(repository.saveMany([])).resolves.toBe(0);
+        await expect(repository.saveMany([{ ...key, value: "O'Brien" }, { ...second, value: 'de' }]))
+            .resolves.toBe(2);
+        await expect(repository.saveMany([{ ...key, value: 'fr' }, { ...second, value: 'de' }])).resolves.toBe(2);
+        await expect(repository.findById(key)).resolves.toMatchObject({ value: 'fr' });
+        await expect(repository.saveMany([{ ...key, value: 'es' }, { ...second, value: 'blocked' }]))
+            .rejects.toThrow('CHECK constraint failed');
+        await expect(repository.findById(key)).resolves.toMatchObject({ value: 'fr' });
+        const abort = new Error('Abort SQLite batch');
+        await expect(source.transaction(async scope => {
+            await scope.getRepository(Setting).saveMany([{ ...key, value: 'es' }, { ...second, value: 'en' }]);
+            throw abort;
+        })).rejects.toBe(abort);
+        await expect(repository.findById(second)).resolves.toMatchObject({ value: 'de' });
+    } finally {
+        await source.close();
     }
 });

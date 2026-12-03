@@ -7,9 +7,10 @@ import type {
     ResolvedJoinColumn,
     ResolvedJoinCondition,
     ResolvedMutation,
+    ResolvedSaveMany,
     ResolvedSelectQuery,
     SqlCompiler
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 
 const comparisons = {
     eq: '=',
@@ -48,6 +49,10 @@ function column({ tableAlias, columnName }: ResolvedJoinColumn): string {
 
 function joinCondition({ left, right }: ResolvedJoinCondition): string {
     return `${column(left)} = ${column(right)}`;
+}
+
+export class SqlServerSaveMany implements CompiledQuery {
+    constructor(readonly sql: string, readonly parameters: readonly unknown[]) {}
 }
 
 export class SqlServerSelectCompiler implements SqlCompiler {
@@ -251,6 +256,36 @@ export class SqlServerSelectCompiler implements SqlCompiler {
         }
 
         return { sql: statement, parameters: values };
+    }
+
+    compileSaveMany(query: ResolvedSaveMany): CompiledQuery {
+        // Tedious uses sp_executesql with two additional RPC parameters.
+        if (query.rows.length * query.columns.length > 2_098) {
+            throw new Error('SaveMany exceeds the SQL Server bind limit of 2098; use smaller batches.');
+        }
+        const parameters: unknown[] = [];
+        const values = query.rows.map(row => {
+            const placeholders = row.map(value => {
+                parameters.push(value);
+                return `@p${parameters.length - 1}`;
+            });
+            return `(${placeholders.join(', ')})`;
+        }).join(', ');
+        const target = qualifiedTable(query.table, query.schema);
+        const columns = query.columns.map(quote).join(', ');
+        const sourceColumn = (name: string) => `[source].${quote(name)}`;
+        const match = query.conflictColumns
+            .map(name => `[target].${quote(name)} = ${sourceColumn(name)}`).join(' AND ');
+        const updateColumns = query.updateColumns.length > 0 ? query.updateColumns : query.conflictColumns.slice(0, 1);
+        const assignments = updateColumns.map(name => `${quote(name)} = ${sourceColumn(name)}`).join(', ');
+        return new SqlServerSaveMany(
+            `MERGE ${target} WITH (HOLDLOCK) AS [target] ` +
+                `USING (VALUES ${values}) AS [source] (${columns}) ` +
+                `ON ${match} WHEN MATCHED THEN UPDATE SET ${assignments} ` +
+                `WHEN NOT MATCHED THEN INSERT (${columns}) VALUES (${query.columns.map(sourceColumn).join(', ')}); ` +
+                'SELECT @@ROWCOUNT AS [tyormAffectedRows];',
+            parameters
+        );
     }
 
     compileProcedure(call: ProcedureCall): CompiledQuery {

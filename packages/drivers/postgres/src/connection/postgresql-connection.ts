@@ -13,7 +13,7 @@ import type {
   Query,
   QueryResult,
   TransactionOptions
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 
 export class PostgreSQLConnection implements DatabaseConnection {
   private released = false;

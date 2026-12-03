@@ -3,7 +3,7 @@ import type {
     QueryExpression,
     ResolvedSelectQuery,
     SqlDialect
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 
 import { PostgresSqlDialect } from './postgres-sql-dialect';
 import { PostgresCompilationContext } from './postgres-compilation-context';

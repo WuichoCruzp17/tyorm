@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Column, DataSource, Entity, PrimaryKey, ReadRepository, RepositoryDecorator as Repository, eq, literal, type DriverConfig } from '@tyorm/core';
+import { Column, DataSource, Entity, PrimaryKey, ReadRepository, RepositoryDecorator as Repository, eq, literal, type DriverConfig } from '@tyorm-project/core';
 import { PostgreSQLDriver, postgresProvider } from '../src';
 
 @Entity({ schema: 'pg_catalog', name: 'pg_type' })

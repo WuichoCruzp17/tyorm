@@ -1,19 +1,19 @@
-# `@tyorm/sqlite`
+# `@tyorm-project/sqlite`
 
 The SQLite adapter uses Node.js's built-in `node:sqlite` module and does not require a separate native driver dependency.
 
 ## Requirements and setup
 
-The package requires Node.js `^22.16.0 || >=24.0.0`. Install `@tyorm/core` and `@tyorm/sqlite`, then register the provider:
+The package requires Node.js `^22.16.0 || >=24.0.0`. Install `@tyorm-project/core` and `@tyorm-project/sqlite`, then register the provider:
 
 ```ts
-import { DataSource } from "@tyorm/core";
+import { DataSource } from "@tyorm-project/core";
 
 const db = await DataSource.connect({
   type: "sqlite",
   database: process.env.SQLITE_DATABASE ?? "./app.sqlite",
   providers: {
-    sqlite: async () => (await import("@tyorm/sqlite")).sqliteProvider(),
+    sqlite: async () => (await import("@tyorm-project/sqlite")).sqliteProvider(),
   },
   entities: [User],
 });
@@ -50,11 +50,20 @@ See the [root README](../../../README.md) for shared API examples and the [Core 
 From the monorepo root:
 
 ```powershell
-pnpm --filter @tyorm/sqlite typecheck
-pnpm --filter @tyorm/sqlite test
-pnpm --filter @tyorm/sqlite build
+pnpm --filter @tyorm-project/sqlite typecheck
+pnpm --filter @tyorm-project/sqlite test
+pnpm --filter @tyorm-project/sqlite build
 ```
 
 The package tests use in-memory SQLite and do not require a separate database server. Its package entry exports the provider, driver, and SELECT compiler; connection and compiler-helper implementations are internal package details.
 
 The public exports are `sqliteProvider`, `SQLiteDriver`, and `SQLiteSelectCompiler`. Applications normally need only the provider.
+
+## Batch upserts
+
+`Repository.saveMany(rows)` executes one parameterized INSERT with an
+ON CONFLICT clause for the full assigned primary key and returns the number
+of affected rows. Supply the same insert and update columns in every row
+and include each primary key once per call. The driver caps each statement
+at 32,766 parameters. Use a transaction to group multiple calls when they
+must commit together.

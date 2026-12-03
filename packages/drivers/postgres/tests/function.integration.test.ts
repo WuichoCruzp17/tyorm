@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { DataSource } from '@tyorm/core';
+import { DataSource } from '@tyorm-project/core';
 import { postgresProvider } from '../src';
 
 it('returns rows from functions and procedures and rolls back their writes', async () => {

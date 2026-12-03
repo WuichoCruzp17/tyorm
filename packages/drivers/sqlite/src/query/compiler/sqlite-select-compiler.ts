@@ -1,7 +1,7 @@
 import type {
     CompiledQuery, QueryExpression, QueryPredicate, ResolvedJoinColumn, ResolvedJoinCondition,
-    ResolvedMutation, ResolvedSelectQuery, SqlCompiler
-} from '@tyorm/core';
+    ResolvedMutation, ResolvedSaveMany, ResolvedSelectQuery, SqlCompiler
+} from '@tyorm-project/core';
 
 const comparison = { eq: '=', ne: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=', like: 'LIKE', 'not-like': 'NOT LIKE' };
 
@@ -109,6 +109,23 @@ export class SQLiteSelectCompiler implements SqlCompiler {
         else if (query.offset !== undefined) parts.push('LIMIT -1');
         if (query.offset !== undefined) parts.push(`OFFSET ${bind(query.offset)}`);
         return { sql: parts.join(' '), parameters: values };
+    }
+
+    compileSaveMany(query: ResolvedSaveMany): CompiledQuery {
+        if (query.rows.length * query.columns.length > 32_766) {
+            throw new Error('SaveMany exceeds the SQLite parameter limit of 32766; use smaller batches.');
+        }
+        const target = qualifiedTable(query.table, query.schema);
+        const columns = query.columns.map(quote).join(', ');
+        const placeholders = `(${query.columns.map(() => '?').join(', ')})`;
+        const values = query.rows.map(() => placeholders).join(', ');
+        const conflict = query.conflictColumns.map(quote).join(', ');
+        const updateColumns = query.updateColumns.length > 0 ? query.updateColumns : query.conflictColumns.slice(0, 1);
+        const assignments = updateColumns.map(quote).map(name => `${name} = excluded.${name}`).join(', ');
+        return {
+            sql: `INSERT INTO ${target} (${columns}) VALUES ${values} ON CONFLICT (${conflict}) DO UPDATE SET ${assignments}`,
+            parameters: query.rows.flat()
+        };
     }
 
     compileMutation(query: ResolvedMutation): CompiledQuery {

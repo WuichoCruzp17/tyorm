@@ -1,5 +1,5 @@
 import sql, { type ConnectionPool, type config as MssqlConfig } from 'mssql';
-import type { DatabaseConnection, DatabaseDriver, DriverConfig } from '@tyorm/core';
+import type { DatabaseConnection, DatabaseDriver, DriverConfig } from '@tyorm-project/core';
 import { SqlServerConnection } from '../connection/sqlserver-connection';
 
 interface SqlServerOptions {

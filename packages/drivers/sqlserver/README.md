@@ -1,4 +1,4 @@
-# `@tyorm/sqlserver`
+# `@tyorm-project/sqlserver`
 
 The SQL Server adapter provides the SQL Server driver and T-SQL compiler for
 TyORM. It currently requires Node.js 22 or later. Applications register it
@@ -6,10 +6,10 @@ explicitly with Core's `DataSource`.
 
 ## Application setup
 
-Install `@tyorm/core` and `@tyorm/sqlserver`, then configure a provider:
+Install `@tyorm-project/core` and `@tyorm-project/sqlserver`, then configure a provider:
 
 ```ts
-import { DataSource } from "@tyorm/core";
+import { DataSource } from "@tyorm-project/core";
 
 const db = await DataSource.connect({
   type: "sqlserver",
@@ -19,7 +19,7 @@ const db = await DataSource.connect({
   username: process.env.SQLSERVER_USER,
   password: process.env.SQLSERVER_PASSWORD,
   providers: {
-    sqlserver: async () => (await import("@tyorm/sqlserver")).sqlServerProvider(),
+    sqlserver: async () => (await import("@tyorm-project/sqlserver")).sqlServerProvider(),
   },
   entities: [User],
 });
@@ -135,9 +135,9 @@ package root.
 From the monorepo root:
 
 ```powershell
-pnpm --filter @tyorm/sqlserver typecheck
-pnpm --filter @tyorm/sqlserver test
-pnpm --filter @tyorm/sqlserver build
+pnpm --filter @tyorm-project/sqlserver typecheck
+pnpm --filter @tyorm-project/sqlserver test
+pnpm --filter @tyorm-project/sqlserver build
 ```
 
 Database integrations are excluded by default. Enable them only after
@@ -180,3 +180,12 @@ and checks that cleanup removed them. Run it only against the disposable
 `tyorm_test` database with the documented schema grants. The persistent
 concurrency integration likewise uses a unique table in `tyorm_tests` and
 verifies its removal; neither test requires manually coordinated query windows.
+
+## Batch upserts
+
+`Repository.saveMany(rows)` executes a parameterized MERGE with HOLDLOCK and
+matches by the full assigned primary key. Supply the same insert and update
+columns in every row and include each primary key once per call. The driver
+returns the MERGE row count and limits each batch to 2,098 application
+parameters, reserving two parameters for the driver's sp_executesql call.
+Use a transaction if several calls must commit together.

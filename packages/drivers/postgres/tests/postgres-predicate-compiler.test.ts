@@ -9,7 +9,7 @@ import type {
     ComparisonOperator,
     QueryPredicate,
     ResolvedSelectQuery
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 
 import {
     PostgresPredicateCompiler

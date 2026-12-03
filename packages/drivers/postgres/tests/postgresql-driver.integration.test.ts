@@ -10,7 +10,7 @@ import {
 import { PostgreSQLDriver, PostgresSelectCompiler } from '../src/index';
 import { createLeftJoinFixture } from './left-join.fixture';
 import { randomUUID } from 'node:crypto';
-import type { DatabaseConnection } from '@tyorm/core';
+import type { DatabaseConnection } from '@tyorm-project/core';
 
 
 describe('PostgreSQLDriver Integration', () => {

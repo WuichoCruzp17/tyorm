@@ -6,10 +6,10 @@ TyORM is a TypeScript ORM inspired by Java Persistence API (JPA). It combines de
 
 | Database   | TyORM driver                                           | Connector used by the driver                                                                      |
 | ---------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| PostgreSQL | [`@tyorm/postgres`](packages/drivers/postgres) `0.1.0` | `pg` `^8.16.3` in the package manifest, with `8.23.1` resolved by the workspace lockfile.         |
-| MySQL      | [`@tyorm/mysql`](packages/drivers/mysql) `0.1.0`       | `mysql2` `^3.0.0`, with `3.24.6` resolved by the workspace lockfile.                              |
-| SQLite     | [`@tyorm/sqlite`](packages/drivers/sqlite) `0.1.0`     | Built-in `node:sqlite`. The package requires Node.js 22.16+ within the 22.x line, or Node.js 24+. |
-| SQL Server | [`@tyorm/sqlserver`](packages/drivers/sqlserver) `0.1.0` | `mssql` `12.8.1`. The package requires Node.js 22 or later. Mutations on trigger-enabled tables are not supported. |
+| PostgreSQL | [`@tyorm-project/postgres`](packages/drivers/postgres) `0.1.0` | `pg` `^8.16.3` in the package manifest, with `8.23.1` resolved by the workspace lockfile.         |
+| MySQL      | [`@tyorm-project/mysql`](packages/drivers/mysql) `0.1.0`       | `mysql2` `^3.0.0`, with `3.24.6` resolved by the workspace lockfile.                              |
+| SQLite     | [`@tyorm-project/sqlite`](packages/drivers/sqlite) `0.1.0`     | Built-in `node:sqlite`. The package requires Node.js 22.16+ within the 22.x line, or Node.js 24+. |
+| SQL Server | [`@tyorm-project/sqlserver`](packages/drivers/sqlserver) `0.1.0` | `mssql` `12.8.1`. The package requires Node.js 22 or later. Mutations on trigger-enabled tables are not supported. |
 
 The TyORM version identifies the adapter package. For PostgreSQL, `pg` has its own version. For SQLite, the SQLite engine version comes from the Node.js runtime and can be checked with `SELECT sqlite_version()`. The workspace validation on Node.js 26.13.0 used SQLite 3.54.0.
 
@@ -19,17 +19,17 @@ PostgreSQL, MySQL, SQLite, and SQL Server support SELECT queries, repository rea
 
 The workspace has passed `pnpm typecheck` and `pnpm test` on Node.js 22.16.0, 24.22.3, and 26.13.1. These runs used the default test configuration, which excludes database integration tests.
 
-The `@tyorm/sqlite` package declares `^22.16.0 || >=24.0.0` in its `engines` field because it uses the built-in `node:sqlite` module. The `@tyorm/sqlserver` package requires Node.js `>=22`. The Core, PostgreSQL, and MySQL packages do not currently declare Node.js `engines` ranges; the versions above are the versions verified for the workspace.
+The `@tyorm-project/sqlite` package declares `^22.16.0 || >=24.0.0` in its `engines` field because it uses the built-in `node:sqlite` module. The `@tyorm-project/sqlserver` package requires Node.js `>=22`. The Core, PostgreSQL, and MySQL packages do not currently declare Node.js `engines` ranges; the versions above are the versions verified for the workspace.
 
 ## Packages and architecture
 
 | Package                                        | Responsibilities                                                                                                                                                                                        |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`@tyorm/core`](packages/core)                 | Entity and relation decorators, metadata registry and validation, query AST and builders, semantic resolution, projection APIs, DataSource, repositories, transaction management, and driver contracts. |
-| [`@tyorm/postgres`](packages/drivers/postgres) | The PostgreSQL provider, SELECT and mutation compilation, connection pooling through `pg`, and PostgreSQL transaction and error handling.                                                               |
-| [`@tyorm/mysql`](packages/drivers/mysql)       | The MySQL provider, SELECT and mutation compilation, connection pooling through `mysql2`, and MySQL transaction handling.                                                                               |
-| [`@tyorm/sqlite`](packages/drivers/sqlite)     | The SQLite provider, SELECT and mutation compilation, and transaction management over a single `node:sqlite` connection.                                                                                |
-| [`@tyorm/sqlserver`](packages/drivers/sqlserver) | SQL Server provider and T-SQL SELECT/mutation compiler, with real-engine validation and documented trigger limitations. |
+| [`@tyorm-project/core`](packages/core)                 | Entity and relation decorators, metadata registry and validation, query AST and builders, semantic resolution, projection APIs, DataSource, repositories, transaction management, and driver contracts. |
+| [`@tyorm-project/postgres`](packages/drivers/postgres) | The PostgreSQL provider, SELECT and mutation compilation, connection pooling through `pg`, and PostgreSQL transaction and error handling.                                                               |
+| [`@tyorm-project/mysql`](packages/drivers/mysql)       | The MySQL provider, SELECT and mutation compilation, connection pooling through `mysql2`, and MySQL transaction handling.                                                                               |
+| [`@tyorm-project/sqlite`](packages/drivers/sqlite)     | The SQLite provider, SELECT and mutation compilation, and transaction management over a single `node:sqlite` connection.                                                                                |
+| [`@tyorm-project/sqlserver`](packages/drivers/sqlserver) | SQL Server provider and T-SQL SELECT/mutation compiler, with real-engine validation and documented trigger limitations. |
 
 ## Connection capacity and pooling
 
@@ -66,21 +66,21 @@ driver's JavaScript-number mapping. See the [SQL Server driver README](packages/
 
 ## Package documentation
 
-- [`@tyorm/core`: architecture, API boundaries, and encapsulation](packages/core/README.md)
-- [`@tyorm/postgres`: PostgreSQL configuration and driver development](packages/drivers/postgres/README.md)
-- [`@tyorm/mysql`: MySQL configuration and driver development](packages/drivers/mysql/README.md)
-- [`@tyorm/sqlite`: SQLite configuration and driver development](packages/drivers/sqlite/README.md)
-- [`@tyorm/sqlserver`: SQL Server configuration, capabilities, and limitations](packages/drivers/sqlserver/README.md)
+- [`@tyorm-project/core`: architecture, API boundaries, and encapsulation](packages/core/README.md)
+- [`@tyorm-project/postgres`: PostgreSQL configuration and driver development](packages/drivers/postgres/README.md)
+- [`@tyorm-project/mysql`: MySQL configuration and driver development](packages/drivers/mysql/README.md)
+- [`@tyorm-project/sqlite`: SQLite configuration and driver development](packages/drivers/sqlite/README.md)
+- [`@tyorm-project/sqlserver`: SQL Server configuration, capabilities, and limitations](packages/drivers/sqlserver/README.md)
 
 ### Choose and install one driver
 
-Core does not bundle or depend on a database driver. In an application, install `@tyorm/core` and only the adapter for the database you use: `@tyorm/postgres`, `@tyorm/mysql`, `@tyorm/sqlite`, or `@tyorm/sqlserver`. The application supplies a `providers` map, and `DataSource.connect` invokes only the provider whose key matches `type`. Use a dynamic import in that provider factory to avoid importing unused adapters. TyORM does not auto-discover a driver from `type`; the matching provider must be registered.
+Core does not bundle or depend on a database driver. In an application, install `@tyorm-project/core` and only the adapter for the database you use: `@tyorm-project/postgres`, `@tyorm-project/mysql`, `@tyorm-project/sqlite`, or `@tyorm-project/sqlserver`. The application supplies a `providers` map, and `DataSource.connect` invokes only the provider whose key matches `type`. Use a dynamic import in that provider factory to avoid importing unused adapters. TyORM does not auto-discover a driver from `type`; the matching provider must be registered.
 
 For example, a PostgreSQL application registers only its provider:
 
 ```ts
 const providers = {
-    postgres: async () => (await import('@tyorm/postgres')).postgresProvider()
+    postgres: async () => (await import('@tyorm-project/postgres')).postgresProvider()
 };
 ```
 
@@ -162,7 +162,7 @@ The following snippets build on the same entity declarations and DataSource. The
 Initialize `Symbol.metadata` before evaluating Stage 3 decorated classes. With TypeScript legacy decorators, compile with `experimentalDecorators: true` and continue declaring column types explicitly. See the [legacy example](packages/core/examples/guide/legacy.ts) and its [TypeScript configuration](packages/core/examples/guide/tsconfig.legacy.json).
 
 ```ts
-import "@tyorm/core/register";
+import "@tyorm-project/core/register";
 
 import {
   Column,
@@ -173,7 +173,7 @@ import {
   PrimaryKey,
   QuerySemanticResolver,
   getEntityMetadata,
-} from "@tyorm/core";
+} from "@tyorm-project/core";
 
 @Entity({ name: "departments" })
 class Department {
@@ -210,13 +210,13 @@ const resolver = new QuerySemanticResolver(
 `column('e', 'name')` uses the TypeScript property name. The resolver looks up the physical column `display_name`. `DataSource` loads the provider registered for the configured engine, resolves the query, and executes it with bound parameters. It acquires and releases a connection for each standalone query.
 
 ```ts
-import { DataSource, column, eq, param, type SelectQuery } from "@tyorm/core";
+import { DataSource, column, eq, param, type SelectQuery } from "@tyorm-project/core";
 
 const password = process.env.PGPASSWORD;
 const db = await DataSource.connect({
   type: "postgres",
   providers: {
-    postgres: async () => (await import("@tyorm/postgres")).postgresProvider(),
+    postgres: async () => (await import("@tyorm-project/postgres")).postgresProvider(),
   },
   entities: [Department, Employee],
   host: process.env.PGHOST ?? "localhost",
@@ -274,7 +274,7 @@ Keep `db` open for the remaining examples and call `await db.close()` in your ap
 
 ### Connect to MySQL
 
-Set `type: 'mysql'` and register the provider with `mysql: async () => (await import('@tyorm/mysql')).mysqlProvider()`. Set `database` to your existing MySQL database and supply the usual host, port, username, password and entity settings. The default MySQL port is 3306. Use `DataSource.executeMutation` for INSERT, UPDATE and DELETE, or `Repository.save` to persist an entity. Use transactional tables such as InnoDB. MySQL reads the affected row by primary key on the same connection and transaction. A generated key must use `AUTO_INCREMENT`.
+Set `type: 'mysql'` and register the provider with `mysql: async () => (await import('@tyorm-project/mysql')).mysqlProvider()`. Set `database` to your existing MySQL database and supply the usual host, port, username, password and entity settings. The default MySQL port is 3306. Use `DataSource.executeMutation` for INSERT, UPDATE and DELETE, or `Repository.save` to persist an entity. Use transactional tables such as InnoDB. MySQL reads the affected row by primary key on the same connection and transaction. A generated key must use `AUTO_INCREMENT`.
 
 ### Connect to SQLite
 
@@ -286,7 +286,7 @@ const sqlite = await DataSource.connect({
   database: "./app.sqlite",
   entities: [Department],
   providers: {
-    sqlite: async () => (await import("@tyorm/sqlite")).sqliteProvider(),
+    sqlite: async () => (await import("@tyorm-project/sqlite")).sqliteProvider(),
   },
 });
 
@@ -307,7 +307,7 @@ SQLite serializes access to a single connection per data source. Transactions su
 Use the existing base query and replace its selections and ordering. Here `WHERE` filters source rows by department, then `HAVING` filters the resulting groups by their employee count.
 
 ```ts
-import { count, gte } from "@tyorm/core";
+import { count, gte } from "@tyorm-project/core";
 
 const departmentName = column("d", "name");
 const departmentId = column("d", "id");
@@ -355,8 +355,8 @@ import {
   executeProjectionQuery,
   executeRecordQuery,
   type DatabaseConnection,
-} from "@tyorm/core";
-import { PostgresSelectCompiler } from "@tyorm/postgres";
+} from "@tyorm-project/core";
+import { PostgresSelectCompiler } from "@tyorm-project/postgres";
 
 const compiler = new PostgresSelectCompiler();
 
@@ -423,7 +423,7 @@ import {
   ReadRepository,
   RepositoryDecorator as Repository,
   literal,
-} from "@tyorm/core";
+} from "@tyorm-project/core";
 
 @Repository(Employee)
 class EmployeeRepository extends ReadRepository<Employee, number> {
@@ -487,11 +487,11 @@ const savedDepartment = await db.transaction(async (scope) => {
 Enable the [pgvector extension](https://github.com/pgvector/pgvector) in the database and declare the physical column as `vector(n)`, where `n` is the embedding dimension. Register the entity with the PostgreSQL DataSource. For example, map `Document.embedding` with `@Column({ type: 'vector' })` and use `vectorDistance` to select and order by distance:
 
 ```ts
-import { vectorDistance } from "@tyorm/core";
+import { vectorDistance } from "@tyorm-project/core";
 
 async function findNearest(
   source: DataSource,
-  document: import("@tyorm/core").EntityTarget,
+  document: import("@tyorm-project/core").EntityTarget,
   embedding: readonly number[],
 ) {
   const distance = vectorDistance(
@@ -560,10 +560,10 @@ These are advanced, low-level capabilities. A `DatabaseConnection` can execute c
 
 ```sh
 pnpm typecheck
-pnpm --filter @tyorm/core test
-pnpm --filter @tyorm/sqlite test
-pnpm --filter @tyorm/postgres test
-pnpm --filter @tyorm/mysql test
+pnpm --filter @tyorm-project/core test
+pnpm --filter @tyorm-project/sqlite test
+pnpm --filter @tyorm-project/postgres test
+pnpm --filter @tyorm-project/mysql test
 ```
 
 Database integration tests are excluded by default. To run them, first verify that the databases are disposable, set both database names to `tyorm_test`, and configure non-administrative test users. The default accounts `postgres` and `root` are rejected. The test users should have only the permissions needed within the test database; verify their actual grants separately.
@@ -573,12 +573,12 @@ After confirming isolation, explicitly opt in:
 ```powershell
 $env:TYORM_RUN_DB_INTEGRATION = '1'
 $env:TYORM_TEST_DATABASE_ISOLATED = '1'
-pnpm --filter @tyorm/postgres test
-pnpm --filter @tyorm/mysql test
+pnpm --filter @tyorm-project/postgres test
+pnpm --filter @tyorm-project/mysql test
 ```
 
 `TYORM_TEST_DATABASE_ISOLATED=1` is an operator confirmation, not an automatic proof that a database is disposable. Keep connection credentials in local, ignored `.env.test` files and never commit them. The PostgreSQL driver's [`.env.test`](packages/drivers/postgres/.env.test) and MySQL driver's [`.env.test`](packages/drivers/mysql/.env.test) settings are loaded by Vitest in test mode. MySQL additionally requires `MYSQL_TEST_DATABASE`; optional connection settings are `MYSQL_TEST_HOST`, `MYSQL_TEST_PORT`, `MYSQL_TEST_USER`, and `MYSQL_TEST_PASSWORD`.
 
 `MySQLConnection.callProcedure` accepts raw values as `IN` arguments and `{ mode: 'in', value }`, `{ mode: 'out' }`, or `{ mode: 'inout', value }` descriptors. When outputs are present, `outputParameters` is aligned with the argument list; positions used for `IN` contain `undefined`.
 
-Run `pnpm --filter @tyorm/postgres test` against a dedicated test database to include the PostgreSQL integration suites. The driver's test configuration loads environment settings for Vitest's test mode. See [AGENTS.md](AGENTS.md) for the project roadmap and development conventions.
+Run `pnpm --filter @tyorm-project/postgres test` against a dedicated test database to include the PostgreSQL integration suites. The driver's test configuration loads environment settings for Vitest's test mode. See [AGENTS.md](AGENTS.md) for the project roadmap and development conventions.

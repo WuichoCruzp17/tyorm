@@ -3,16 +3,18 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "start": "node dist/src/server.js",
     "test": "npm run build && node --test dist/tests/*.test.js"
   },
   "dependencies": {
-    "@tyorm/batch": "0.1.0",
-    "@tyorm/core": "0.1.0",
-    "@tyorm/postgres": "0.1.0"
+    "@ferron-engine/batch": "^0.1.1",
+    "@tyorm-project/core": "0.1.0",
+    "@tyorm-project/postgres": "0.1.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

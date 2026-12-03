@@ -1,5 +1,6 @@
-import '@tyorm/core/register';
-import { Column, Entity, getEntityMetadata, PrimaryKey, type BatchEntitySchema } from '@tyorm/core';
+import '@tyorm-project/core/register';
+import type { BatchEntitySchema } from '@ferron-engine/batch';
+import { Column, Entity, getEntityMetadata, PrimaryKey } from '@tyorm-project/core';
 
 @Entity({ name: 'customers', schema: 'public' })
 export class Customer {

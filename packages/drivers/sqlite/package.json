@@ -1,5 +1,5 @@
 {
-  "name": "@tyorm/sqlite",
+  "name": "@tyorm-project/sqlite",
   "version": "0.1.0",
   "type": "module",
   "engines": {
@@ -20,7 +20,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@tyorm/core": "workspace:*"
+    "@tyorm-project/core": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "26.6.6"

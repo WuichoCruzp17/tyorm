@@ -1,6 +1,6 @@
 # Guía de uso de TyORM con PostgreSQL
 
-La guía usa las APIs de `@tyorm/core` y `@tyorm/postgres`. Carga datos de ejemplo en tablas temporales y ejecuta todos los capítulos en una sola conexión. PostgreSQL elimina esas tablas al confirmar la transacción. El usuario de la base de pruebas necesita permiso para crear tablas temporales.
+La guía usa las APIs de `@tyorm-project/core` y `@tyorm-project/postgres`. Carga datos de ejemplo en tablas temporales y ejecuta todos los capítulos en una sola conexión. PostgreSQL elimina esas tablas al confirmar la transacción. El usuario de la base de pruebas necesita permiso para crear tablas temporales.
 
 ## Ejecutar la guía
 

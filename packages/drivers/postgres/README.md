@@ -1,13 +1,13 @@
-# `@tyorm/postgres`
+# `@tyorm-project/postgres`
 
 The PostgreSQL adapter supplies the `pg`-based driver and SQL compiler for TyORM. Normal applications should register `postgresProvider()` with Core's `DataSource`.
 
 ## Application setup
 
-Install `@tyorm/core` and `@tyorm/postgres`, then register the provider:
+Install `@tyorm-project/core` and `@tyorm-project/postgres`, then register the provider:
 
 ```ts
-import { DataSource } from "@tyorm/core";
+import { DataSource } from "@tyorm-project/core";
 
 const db = await DataSource.connect({
   type: "postgres",
@@ -17,7 +17,7 @@ const db = await DataSource.connect({
   username: process.env.PGUSER,
   password: process.env.PGPASSWORD,
   providers: {
-    postgres: async () => (await import("@tyorm/postgres")).postgresProvider(),
+    postgres: async () => (await import("@tyorm-project/postgres")).postgresProvider(),
   },
   entities: [User],
 });
@@ -59,10 +59,10 @@ The compiler emits bound parameters and quotes identifiers through its SQL diale
 From the monorepo root:
 
 ```powershell
-pnpm --filter @tyorm/postgres typecheck
-pnpm --filter @tyorm/postgres exec vitest run --mode test tests/postgres-select-compiler.test.ts
-pnpm --filter @tyorm/postgres test
-pnpm --filter @tyorm/postgres build
+pnpm --filter @tyorm-project/postgres typecheck
+pnpm --filter @tyorm-project/postgres exec vitest run --mode test tests/postgres-select-compiler.test.ts
+pnpm --filter @tyorm-project/postgres test
+pnpm --filter @tyorm-project/postgres build
 ```
 
 Database integrations are excluded by default. To enable them, first verify that the configured database is disposable and the login is a non-administrative test account with least privileges. The test guard requires `PGDATABASE=tyorm_test`, `TYORM_RUN_DB_INTEGRATION=1`, and `TYORM_TEST_DATABASE_ISOLATED=1`; credentials can be supplied through the driver's ignored `.env.test` file. The isolation variable is an operator confirmation, not proof by itself. See the [root README development section](../../../README.md#development).

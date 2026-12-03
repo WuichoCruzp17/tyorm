@@ -10,7 +10,7 @@ import {
     PrimaryKey,
     QuerySemanticResolver,
     type SelectQuery
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 
 export function createLeftJoinFixture() {
     @Entity({ name: 'left_join_departments', schema: 'pg_temp' })

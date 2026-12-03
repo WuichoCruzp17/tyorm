@@ -6,11 +6,11 @@ import {
     vi
 } from 'vitest';
 
-import { TransactionManager } from '@tyorm/core';
+import { TransactionManager } from '@tyorm-project/core';
 
 import type {
     DatabaseDriver
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 
 import type { PoolClient } from 'pg';
 
