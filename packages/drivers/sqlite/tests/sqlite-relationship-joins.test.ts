@@ -4,7 +4,7 @@ import {
     eq,
     param,
     type SelectQuery
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 import { expect, it } from 'vitest';
 import { sqliteProvider } from '../src';
 import { SQLiteSelectCompiler } from '../src/query/compiler/sqlite-select-compiler';

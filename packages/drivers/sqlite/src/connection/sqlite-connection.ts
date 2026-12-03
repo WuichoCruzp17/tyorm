@@ -1,5 +1,5 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import type { DatabaseConnection, Query, QueryResult, TransactionOptions } from '@tyorm/core';
+import type { DatabaseConnection, Query, QueryResult, TransactionOptions } from '@tyorm-project/core';
 
 export class SQLiteConnection implements DatabaseConnection {
     private released = false;

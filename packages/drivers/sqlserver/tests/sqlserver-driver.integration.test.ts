@@ -1,4 +1,4 @@
-import type { DatabaseConnection, DriverConfig } from '@tyorm/core';
+import type { DatabaseConnection, DriverConfig } from '@tyorm-project/core';
 import {
     Column,
     DataSource,
@@ -16,7 +16,7 @@ import {
     param,
     sum,
     type SelectQuery
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 import { randomUUID } from 'node:crypto';
 import { createServer, type Socket } from 'node:net';
 import { afterAll, beforeAll, expect, it } from 'vitest';

@@ -1,5 +1,5 @@
 {
-  "name": "@tyorm/mysql",
+  "name": "@tyorm-project/mysql",
   "version": "0.1.0",
   "type": "module",
   "exports": {
@@ -17,7 +17,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@tyorm/core": "workspace:*",
+    "@tyorm-project/core": "workspace:*",
     "mysql2": "^3.0.0"
   },
   "devDependencies": {

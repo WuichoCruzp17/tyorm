@@ -10,7 +10,7 @@ import type {
     ResolvedSaveMany,
     ResolvedSelectQuery,
     SqlCompiler
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 
 const comparisons = {
     eq: '=',

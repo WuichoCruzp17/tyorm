@@ -28,7 +28,7 @@ importers:
 
   packages/drivers/mysql:
     dependencies:
-      '@tyorm/core':
+      '@tyorm-project/core':
         specifier: workspace:*
         version: link:../../core
       mysql2:
@@ -44,7 +44,7 @@ importers:
 
   packages/drivers/postgres:
     dependencies:
-      '@tyorm/core':
+      '@tyorm-project/core':
         specifier: workspace:*
         version: link:../../core
       pg:
@@ -60,7 +60,7 @@ importers:
 
   packages/drivers/sqlite:
     dependencies:
-      '@tyorm/core':
+      '@tyorm-project/core':
         specifier: workspace:*
         version: link:../../core
     devDependencies:
@@ -70,7 +70,7 @@ importers:
 
   packages/drivers/sqlserver:
     dependencies:
-      '@tyorm/core':
+      '@tyorm-project/core':
         specifier: workspace:*
         version: link:../../core
       mssql:

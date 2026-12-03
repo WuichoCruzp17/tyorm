@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import type {
     ResolvedSelectQuery
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 
 import {
     PostgresExpressionCompiler

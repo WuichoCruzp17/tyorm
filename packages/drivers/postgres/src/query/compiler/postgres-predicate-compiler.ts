@@ -2,7 +2,7 @@
 import type {
     ComparisonOperator,
     QueryPredicate
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 
 import {
     PostgresExpressionCompiler,

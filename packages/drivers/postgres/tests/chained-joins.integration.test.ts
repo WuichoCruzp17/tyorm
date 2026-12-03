@@ -21,7 +21,7 @@ import {
     PrimaryKey,
     QuerySemanticResolver,
     type SelectQuery
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 import { PostgreSQLDriver, PostgresSelectCompiler } from '../src/index';
 
 @Entity({ name: 'join_departments', schema: 'pg_temp' })

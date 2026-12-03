@@ -2,7 +2,7 @@ import type {
   DatabaseDriver,
   DatabaseConnection,
   DriverConfig
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 
 import { PostgreSQLPool } from '../connection/postgresql-pool';
 import { PostgreSQLConnection } from '../connection/postgresql-connection';

@@ -1,4 +1,4 @@
-# `@tyorm/core`
+# `@tyorm-project/core`
 
 Core contains TyORM's database-independent API and coordination layer: decorators and metadata, query AST/builders, semantic resolution, repositories, projections, DataSource, and transaction orchestration.
 
@@ -12,7 +12,7 @@ The application uses public Core APIs. Core validates and resolves query meaning
 flowchart LR
     app["Application code"]
 
-    subgraph core["Public @tyorm/core entry"]
+    subgraph core["Public @tyorm-project/core entry"]
         api["Decorators, DataSource, repositories, query API"]
         advanced["Metadata model, semantic resolver"]
         contracts["Driver, connection, and compiler contracts"]
@@ -42,7 +42,7 @@ flowchart LR
     app -->|"advanced trusted capability"| driver
 ```
 
-The dashed edge represents a package import restriction, not a sandbox. The application can use the documented package entry points; package `exports` maps reject direct imports of internal subpaths. Core exposes `@tyorm/core` and the side-effect entry `@tyorm/core/register`.
+The dashed edge represents a package import restriction, not a sandbox. The application can use the documented package entry points; package `exports` maps reject direct imports of internal subpaths. Core exposes `@tyorm-project/core` and the side-effect entry `@tyorm-project/core/register`.
 
 ## Public API and encapsulation
 
@@ -53,7 +53,7 @@ The public root exports the contracts and features required by normal applicatio
 - `DataSource`, repositories, custom-repository support, and transaction APIs.
 - Driver contracts such as `DatabaseDriver`, `DatabaseConnection`, and `SqlCompiler`.
 
-The root does not export implementation helpers such as `ManagedTransactionContext`, relation/join resolvers, metadata validators, the AST normalizer/validator, `resolveMutation`, or `getRelationDeclarations`. `ensureSymbolMetadata` is also internal; import `@tyorm/core/register` before evaluating Stage 3 decorated classes when the runtime needs `Symbol.metadata` initialized.
+The root does not export implementation helpers such as `ManagedTransactionContext`, relation/join resolvers, metadata validators, the AST normalizer/validator, `resolveMutation`, or `getRelationDeclarations`. `ensureSymbolMetadata` is also internal; import `@tyorm-project/core/register` before evaluating Stage 3 decorated classes when the runtime needs `Symbol.metadata` initialized.
 
 TypeScript's `private` and `protected` modifiers primarily constrain type-checked source. They are not authorization boundaries against code already running in the same process. Package export maps make normal deep imports unavailable, but they do not isolate trusted application code from each other.
 
@@ -72,9 +72,9 @@ Use the driver package's provider for normal applications. Directly constructing
 Run from the monorepo root:
 
 ```powershell
-pnpm --filter @tyorm/core typecheck
-pnpm --filter @tyorm/core test
-pnpm --filter @tyorm/core build
+pnpm --filter @tyorm-project/core typecheck
+pnpm --filter @tyorm-project/core test
+pnpm --filter @tyorm-project/core build
 ```
 
 The Core test suite uses in-memory fixtures. For the integration-test safety gates and workspace-wide checks, see the [root README development section](../../README.md#development) and [`AGENTS.md`](../../AGENTS.md).

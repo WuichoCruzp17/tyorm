@@ -1,7 +1,7 @@
 import {
     Column, Entity, PrimaryKey, OrmMetadataModel, QuerySemanticResolver,
     column, getEntityMetadata, type DatabaseConnection, type SqlCompiler
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 
 // Este archivo se compila con experimentalDecorators: true.
 @Entity({ schema: 'pg_temp', name: 'demo_employees' })

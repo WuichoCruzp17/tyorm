@@ -1,4 +1,4 @@
-import type { DatabaseConnection } from '@tyorm/core';
+import type { DatabaseConnection } from '@tyorm-project/core';
 
 export async function seed(connection: DatabaseConnection): Promise<void> {
     // Todas las tablas existen únicamente en esta conexión de PostgreSQL.

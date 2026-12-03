@@ -1,4 +1,4 @@
-# `@tyorm/sqlserver`
+# `@tyorm-project/sqlserver`
 
 The SQL Server adapter provides the SQL Server driver and T-SQL compiler for
 TyORM. It currently requires Node.js 22 or later. Applications register it
@@ -6,10 +6,10 @@ explicitly with Core's `DataSource`.
 
 ## Application setup
 
-Install `@tyorm/core` and `@tyorm/sqlserver`, then configure a provider:
+Install `@tyorm-project/core` and `@tyorm-project/sqlserver`, then configure a provider:
 
 ```ts
-import { DataSource } from "@tyorm/core";
+import { DataSource } from "@tyorm-project/core";
 
 const db = await DataSource.connect({
   type: "sqlserver",
@@ -19,7 +19,7 @@ const db = await DataSource.connect({
   username: process.env.SQLSERVER_USER,
   password: process.env.SQLSERVER_PASSWORD,
   providers: {
-    sqlserver: async () => (await import("@tyorm/sqlserver")).sqlServerProvider(),
+    sqlserver: async () => (await import("@tyorm-project/sqlserver")).sqlServerProvider(),
   },
   entities: [User],
 });
@@ -135,9 +135,9 @@ package root.
 From the monorepo root:
 
 ```powershell
-pnpm --filter @tyorm/sqlserver typecheck
-pnpm --filter @tyorm/sqlserver test
-pnpm --filter @tyorm/sqlserver build
+pnpm --filter @tyorm-project/sqlserver typecheck
+pnpm --filter @tyorm-project/sqlserver test
+pnpm --filter @tyorm-project/sqlserver build
 ```
 
 Database integrations are excluded by default. Enable them only after

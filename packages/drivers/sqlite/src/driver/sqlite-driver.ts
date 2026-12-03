@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import type { DatabaseConnection, DatabaseDriver, DriverConfig } from '@tyorm/core';
+import type { DatabaseConnection, DatabaseDriver, DriverConfig } from '@tyorm-project/core';
 import { SQLiteConnection } from '../connection/sqlite-connection';
 
 export class SQLiteDriver implements DatabaseDriver {

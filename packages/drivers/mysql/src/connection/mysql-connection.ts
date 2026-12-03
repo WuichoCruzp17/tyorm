@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolConnection, ProcedureCallPacket, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
-import type { DatabaseConnection, Query, QueryResult, TransactionOptions } from '@tyorm/core';
+import type { DatabaseConnection, Query, QueryResult, TransactionOptions } from '@tyorm-project/core';
 
 import { MySQLMutation, MySQLSaveMany, qualifiedTable } from '../query/compiler/mysql-select-compiler';
 

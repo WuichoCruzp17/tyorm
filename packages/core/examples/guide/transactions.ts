@@ -1,4 +1,4 @@
-import { TransactionManager, type DatabaseConnection } from '@tyorm/core';
+import { TransactionManager, type DatabaseConnection } from '@tyorm-project/core';
 
 export async function showTransactions(
     manager: TransactionManager,

@@ -1,4 +1,4 @@
-import type { DriverProvider } from '@tyorm/core';
+import type { DriverProvider } from '@tyorm-project/core';
 import { MySQLDriver } from './driver/mysql-driver';
 import { MySQLSelectCompiler } from './query/compiler';
 

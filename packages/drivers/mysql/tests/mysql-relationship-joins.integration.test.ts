@@ -3,7 +3,7 @@ import {
     column,
     eq,
     param
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 import { expect, it } from 'vitest';
 import { mysqlProvider } from '../src';
 import {

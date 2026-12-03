@@ -1,4 +1,4 @@
-import { Column, DataSource, Entity, PrimaryKey, column, param, eq, type SelectQuery } from '@tyorm/core';
+import { Column, DataSource, Entity, PrimaryKey, column, param, eq, type SelectQuery } from '@tyorm-project/core';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { sqlServerProvider } from '../src/sqlserver-provider';
 import { SqlServerDriver } from '../src/driver/sqlserver-driver';

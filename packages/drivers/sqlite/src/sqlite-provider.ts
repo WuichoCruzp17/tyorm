@@ -1,4 +1,4 @@
-import type { DriverProvider } from '@tyorm/core';
+import type { DriverProvider } from '@tyorm-project/core';
 import { SQLiteDriver } from './driver/sqlite-driver';
 import { SQLiteSelectCompiler } from './query/compiler';
 

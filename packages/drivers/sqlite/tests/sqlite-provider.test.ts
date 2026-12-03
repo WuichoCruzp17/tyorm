@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { Column, DataSource, Entity, PrimaryKey, type EntityTarget } from '@tyorm/core';
+import { Column, DataSource, Entity, PrimaryKey, type EntityTarget } from '@tyorm-project/core';
 import { expect, it } from 'vitest';
 import { sqliteProvider } from '../src';
 

@@ -1,10 +1,10 @@
-import '@tyorm/core/register';
+import '@tyorm-project/core/register';
 
 import {
     Column, Entity, getEntityMetadata, JoinColumn, JoinTable,
     ManyToMany, ManyToOne, OneToMany, OneToOne, OrmMetadataModel,
     PrimaryKey, QuerySemanticResolver
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 
 @Entity({ schema: 'pg_temp', name: 'demo_departments' })
 export class Department {

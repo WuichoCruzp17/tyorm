@@ -1,4 +1,4 @@
-import { Entity, PrimaryKey, OrmMetadataModel, QuerySemanticResolver, getEntityMetadata, column, eq, param } from '@tyorm/core';
+import { Entity, PrimaryKey, OrmMetadataModel, QuerySemanticResolver, getEntityMetadata, column, eq, param } from '@tyorm-project/core';
 import { expect, it } from 'vitest';
 import { SQLiteSelectCompiler } from '../src/query/compiler/sqlite-select-compiler';
 

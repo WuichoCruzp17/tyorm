@@ -1,4 +1,4 @@
-import { TransactionManager, type DatabaseConnection, type DriverConfig, type SqlCompiler } from '@tyorm/core';
+import { TransactionManager, type DatabaseConnection, type DriverConfig, type SqlCompiler } from '@tyorm-project/core';
 import { PostgreSQLDriver, PostgresSelectCompiler } from '../../../drivers/postgres/dist/index.js';
 import { seed } from './sample-data.js';
 import { showQueries } from './queries.js';

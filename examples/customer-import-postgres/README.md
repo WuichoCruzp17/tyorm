@@ -19,8 +19,8 @@ From the TyORM root in PowerShell, run the following commands.
 
 ```powershell
 pnpm install --frozen-lockfile
-pnpm --filter @tyorm/core build
-pnpm --filter @tyorm/postgres build
+pnpm --filter @tyorm-project/core build
+pnpm --filter @tyorm-project/postgres build
 
 $example = (Resolve-Path .\examples\customer-import-postgres).Path
 Push-Location .\packages\core
@@ -39,8 +39,8 @@ On macOS or Linux, use these commands instead.
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm --filter @tyorm/core build
-pnpm --filter @tyorm/postgres build
+pnpm --filter @tyorm-project/core build
+pnpm --filter @tyorm-project/postgres build
 
 example_dir="$PWD/examples/customer-import-postgres"
 for pkg in packages/core packages/drivers/postgres; do

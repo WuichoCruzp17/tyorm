@@ -19,7 +19,7 @@ import {
     param,
     sum,
     type SelectQuery
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 import { expect, it } from 'vitest';
 import { SqlServerSelectCompiler } from '../src/query/compiler';
 

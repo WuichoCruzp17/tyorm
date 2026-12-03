@@ -13,8 +13,8 @@
   },
   "dependencies": {
     "@ferron-engine/batch": "^0.1.1",
-    "@tyorm/core": "0.1.0",
-    "@tyorm/postgres": "0.1.0"
+    "@tyorm-project/core": "0.1.0",
+    "@tyorm-project/postgres": "0.1.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

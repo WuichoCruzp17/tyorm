@@ -1,4 +1,4 @@
-import type { DriverProvider } from '@tyorm/core';
+import type { DriverProvider } from '@tyorm-project/core';
 import { SqlServerDriver } from './driver/sqlserver-driver';
 import { SqlServerSelectCompiler } from './query/compiler';
 

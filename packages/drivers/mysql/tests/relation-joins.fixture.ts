@@ -1,4 +1,4 @@
-import '@tyorm/core/register';
+import '@tyorm-project/core/register';
 
 import {
     Column,
@@ -13,7 +13,7 @@ import {
     OrmMetadataModel,
     PrimaryKey,
     QuerySemanticResolver
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 
 @Entity({ name: 'join_departments' })
 export class Department {

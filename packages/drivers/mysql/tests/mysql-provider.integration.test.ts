@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Column, DataSource, Entity, PrimaryKey } from '@tyorm/core';
+import { Column, DataSource, Entity, PrimaryKey } from '@tyorm-project/core';
 import { expect, it } from 'vitest';
 import { mysqlProvider } from '../src';
 

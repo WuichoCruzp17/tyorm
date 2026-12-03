@@ -1,1 +1,1 @@
-import '@tyorm/core/register';
+import '@tyorm-project/core/register';

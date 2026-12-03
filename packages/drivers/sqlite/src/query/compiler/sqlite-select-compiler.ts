@@ -1,7 +1,7 @@
 import type {
     CompiledQuery, QueryExpression, QueryPredicate, ResolvedJoinColumn, ResolvedJoinCondition,
     ResolvedMutation, ResolvedSaveMany, ResolvedSelectQuery, SqlCompiler
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 
 const comparison = { eq: '=', ne: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=', like: 'LIKE', 'not-like': 'NOT LIKE' };
 

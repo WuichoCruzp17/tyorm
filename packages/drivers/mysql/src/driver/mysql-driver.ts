@@ -1,6 +1,6 @@
 import { isIP } from 'node:net';
 import { createPool, type Pool, type PoolOptions } from 'mysql2/promise';
-import type { DatabaseDriver, DriverConfig } from '@tyorm/core';
+import type { DatabaseDriver, DriverConfig } from '@tyorm-project/core';
 import { MySQLConnection } from '../connection/mysql-connection';
 
 type MySQLSslOptions = Exclude<NonNullable<PoolOptions['ssl']>, string>;

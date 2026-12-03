@@ -9,7 +9,7 @@ import {
 
 import { randomUUID } from 'node:crypto';
 
-import { Column, DataSource, Entity, PrimaryKey, TransactionManager } from '@tyorm/core';
+import { Column, DataSource, Entity, PrimaryKey, TransactionManager } from '@tyorm-project/core';
 import { postgresProvider } from '../src';
 import { PostgreSQLDriver } from '../src/driver/postgresql-driver';
 

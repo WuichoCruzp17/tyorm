@@ -1,13 +1,13 @@
-# `@tyorm/mysql`
+# `@tyorm-project/mysql`
 
 The MySQL adapter supplies the `mysql2`-based driver and SQL compiler. Applications normally use `mysqlProvider()` with Core's `DataSource`.
 
 ## Application setup
 
-Install `@tyorm/core` and `@tyorm/mysql`, then configure a provider:
+Install `@tyorm-project/core` and `@tyorm-project/mysql`, then configure a provider:
 
 ```ts
-import { DataSource } from "@tyorm/core";
+import { DataSource } from "@tyorm-project/core";
 
 const db = await DataSource.connect({
   type: "mysql",
@@ -17,7 +17,7 @@ const db = await DataSource.connect({
   username: process.env.MYSQL_USER,
   password: process.env.MYSQL_PASSWORD,
   providers: {
-    mysql: async () => (await import("@tyorm/mysql")).mysqlProvider(),
+    mysql: async () => (await import("@tyorm-project/mysql")).mysqlProvider(),
   },
   entities: [User],
 });
@@ -56,9 +56,9 @@ For runnable repository, connection, and stored-procedure examples, see [`exampl
 From the monorepo root:
 
 ```powershell
-pnpm --filter @tyorm/mysql typecheck
-pnpm --filter @tyorm/mysql test
-pnpm --filter @tyorm/mysql build
+pnpm --filter @tyorm-project/mysql typecheck
+pnpm --filter @tyorm-project/mysql test
+pnpm --filter @tyorm-project/mysql build
 ```
 
 Database integrations are excluded by default. Before enabling them, verify the database is disposable and the account is non-administrative with least privileges. The guard requires `MYSQL_TEST_DATABASE=tyorm_test`, `TYORM_RUN_DB_INTEGRATION=1`, and `TYORM_TEST_DATABASE_ISOLATED=1`; configure `MYSQL_TEST_USER` and connection settings in the ignored `.env.test` file. The confirmation variable does not independently verify isolation. See the [root README development section](../../../README.md#development).

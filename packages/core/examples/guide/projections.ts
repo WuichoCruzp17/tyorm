@@ -1,7 +1,7 @@
 import {
     column, count, defineRecord, executeDtoQuery, executeProjectionQuery, executeRecordQuery,
     type DatabaseConnection, type SqlCompiler
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 import { resolver } from './models.js';
 import { employeeQuery } from './queries.js';
 

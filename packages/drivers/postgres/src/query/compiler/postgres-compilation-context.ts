@@ -1,5 +1,5 @@
 
-import type { SqlDialect } from '@tyorm/core';
+import type { SqlDialect } from '@tyorm-project/core';
 
 import { PostgresSqlDialect } from './postgres-sql-dialect';
 

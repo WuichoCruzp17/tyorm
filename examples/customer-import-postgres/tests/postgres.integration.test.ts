@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import test from 'node:test';
-import { DataSource } from '@tyorm/core';
-import { postgresProvider } from '@tyorm/postgres';
+import { DataSource } from '@tyorm-project/core';
+import { postgresProvider } from '@tyorm-project/postgres';
 import { Customer } from '../src/customer.js';
 import { customerBatchExecutor, importCustomers } from '../src/import-customers.js';
 import { createImportServer } from '../src/server.js';

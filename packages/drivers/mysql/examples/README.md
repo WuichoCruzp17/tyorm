@@ -3,7 +3,7 @@
 Build the MySQL package first, then run an example from the repository root:
 
 ```powershell
-pnpm --filter @tyorm/mysql build
+pnpm --filter @tyorm-project/mysql build
 node --env-file=packages/drivers/mysql/.env.test packages/drivers/mysql/examples/basic-connection.mjs
 node --env-file=packages/drivers/mysql/.env.test packages/drivers/mysql/examples/repository.mjs
 node --env-file=packages/drivers/mysql/.env.test packages/drivers/mysql/examples/stored-procedure.mjs

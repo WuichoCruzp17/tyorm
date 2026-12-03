@@ -1,4 +1,4 @@
-import { Column, DataSource, Entity, PrimaryKey } from '@tyorm/core';
+import { Column, DataSource, Entity, PrimaryKey } from '@tyorm-project/core';
 import { mysqlProvider } from '../dist/index.js';
 
 class ExampleUser {}

@@ -1,5 +1,5 @@
-import { TransactionManager } from '@tyorm/core';
-import { PostgreSQLDriver } from '@tyorm/postgres';
+import { TransactionManager } from '@tyorm-project/core';
+import { PostgreSQLDriver } from '@tyorm-project/postgres';
 
 const driver = new PostgreSQLDriver();
 

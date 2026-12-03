@@ -6,7 +6,7 @@ import type {
     Query,
     QueryResult,
     TransactionOptions
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 import { SqlServerSaveMany } from '../query/compiler/sqlserver-select-compiler';
 
 const isolationLevels: Readonly<Record<IsolationLevel, number>> = {

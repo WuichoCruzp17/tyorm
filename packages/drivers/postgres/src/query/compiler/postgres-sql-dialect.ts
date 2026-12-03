@@ -1,7 +1,7 @@
 
 import type {
     SqlDialect
-} from '@tyorm/core';
+} from '@tyorm-project/core';
 
 export class PostgresSqlDialect implements SqlDialect {
 
